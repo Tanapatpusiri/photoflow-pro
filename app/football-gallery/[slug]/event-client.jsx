@@ -199,6 +199,26 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
   setSelected(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
  };
  const selectedIds=useMemo(()=>new Set(selected),[selected]);
+ // Long press is scoped to gallery tiles; moving or scrolling cancels it.
+ const press=useRef(null),suppressTileClick=useRef(null);
+ const cancelTilePress=()=>{if(press.current){clearTimeout(press.current.timer);press.current=null}};
+ useEffect(()=>{const cancel=()=>cancelTilePress();window.addEventListener('scroll',cancel,{passive:true});window.addEventListener('blur',cancel);return()=>{cancel();window.removeEventListener('scroll',cancel);window.removeEventListener('blur',cancel)}},[]);
+ useEffect(()=>{cancelTilePress();suppressTileClick.current=null},[slug,page,player?.id]);
+ const beginTilePress=(e,item)=>{
+  cancelTilePress();suppressTileClick.current=null;
+  if(!e.isPrimary||e.button!==0||directBusy.current)return;
+  const p={id:item.id,pointer:e.pointerId,x:e.clientX,y:e.clientY,timer:null};
+  p.timer=setTimeout(()=>{if(press.current!==p||directBusy.current)return;press.current=null;suppressTileClick.current=item.id;toggleSelected(item.id)},450);
+  press.current=p;
+ };
+ const moveTilePress=e=>{const p=press.current;if(p&&p.pointer===e.pointerId&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>10)cancelTilePress()};
+ const endTilePress=e=>{if(press.current?.pointer===e.pointerId)cancelTilePress()};
+ const tapTile=(e,item)=>{
+  if(suppressTileClick.current===item.id){suppressTileClick.current=null;if(e.detail!==0){e.preventDefault();return}}
+  if(selected.length){toggleSelected(item.id);return}
+  openDetail(item,e.currentTarget.querySelector('img'));
+ };
+
  async function selectAllPhotos(){
   if(directBusy.current)return;
   setDownloadProgress('');setDirectError('');setArchive(null);
@@ -417,8 +437,8 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
     {(isVideo?[viewed]:[viewed.filter((_,index)=>index%2===0),viewed.filter((_,index)=>index%2===1)]).map((column,columnIndex)=>
      <div className={isVideo?'fge-video-column':'fge-photo-column'} key={columnIndex}>
       {column.map((item,index)=><article className={'fge-tile'+(selectedIds.has(item.id)?' is-selected':'')} key={item.id}>
-       <button className="fge-tile-image" onClick={e=>openDetail(item,e.currentTarget.querySelector('img'))} aria-label={'เปิด '+(item.title||'ไฟล์')}>
-        {imageFor(item)?<img src={imageFor(item)} data-media-id={item.id} ref={watchImage} onLoad={imageShown} onError={e=>imageFailed(e,event=>retryPreview(event,preview(item)))} loading={columnIndex===0&&index<3||columnIndex===1&&index<3?"eager":"lazy"} fetchPriority={index<2?"high":"auto"} decoding="async" alt={item.title||'ภาพการแข่งขัน'}/>:<span className="fge-photo-fallback"><Icon name={item.kind==='video'?'video':'image'} size={34}/></span>}
+       <button className="fge-tile-image" type="button" onPointerDown={e=>beginTilePress(e,item)} onPointerMove={moveTilePress} onPointerUp={endTilePress} onPointerCancel={endTilePress} onPointerLeave={endTilePress} onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()} onClick={e=>tapTile(e,item)} aria-label={(selected.length?'เลือกหรือยกเลิก ':'เปิด ')+(item.title||'ไฟล์')}>
+        {imageFor(item)?<img draggable={false} src={imageFor(item)} data-media-id={item.id} ref={watchImage} onLoad={imageShown} onError={e=>imageFailed(e,event=>retryPreview(event,preview(item)))} loading={columnIndex===0&&index<3||columnIndex===1&&index<3?"eager":"lazy"} fetchPriority={index<2?"high":"auto"} decoding="async" alt={item.title||'ภาพการแข่งขัน'}/>:<span className="fge-photo-fallback"><Icon name={item.kind==='video'?'video':'image'} size={34}/></span>}
         {item.kind==='video'&&<span className="fge-video-play"><Icon name="play" size={26}/></span>}
        </button>
        <div className="fge-tile-actions">
