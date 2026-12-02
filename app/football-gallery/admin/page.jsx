@@ -8,7 +8,7 @@ import ReviewClient from './review-client';
 import ChildrenManager from './children-client';
 import PlayerRegistry from './player-registry-client';
 import AlbumFront from './album-front-client';
-import StorageCard from './storage-client';
+import StorageCard,{DriveAlert} from './storage-client';
 import RetentionReview from './retention-client';
 import RetentionDeletionReview from './retention-deletion-client';
 import RetentionSettings from './retention-settings-client';
@@ -92,6 +92,7 @@ export default function FootballAdmin(){
 
  return <main className="fga-root"><div className="fga-shell"><a href="/football-gallery" className="fga-back">‹ Football Gallery</a><header><h1>Studio</h1><p>จัดการอัลบั้มการแข่งขัน • เฉพาะผู้ดูแล</p>{authorized&&<button className="fga-logout" onClick={logout}>ออกจากระบบ</button>}</header>
   {loading?<p>กำลังตรวจสอบสิทธิ์…</p>:!authorized?<>{message&&<div className="fga-message" role="status">{message}</div>}<section className="fga-card"><h2>เข้าสู่ระบบแอดมิน</h2><p>ต้องเป็นบัญชีที่ได้รับอนุญาตจากเจ้าของระบบ</p><form onSubmit={login}><label>อีเมล<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="username"/></label><label>รหัสผ่าน<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete="current-password"/></label><button disabled={busy}>{busy?'กำลังตรวจสอบ…':'เข้าสู่ระบบ'}</button></form></section></>:<>
+   {view!=='settings'&&<DriveAlert/>}
    <nav className="fga-tabs fga-tabs-main" aria-label="ส่วนของ Studio">
     <button className={view==='albums'?'active':''} aria-current={view==='albums'?'page':undefined} onClick={()=>setView('albums')}>อัลบั้ม</button>
     <button className={view==='children'?'active':''} aria-current={view==='children'?'page':undefined} onClick={()=>setView('children')}>จัดการเด็ก</button>
