@@ -86,6 +86,7 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
  const closeSearch=(focus=false)=>{setSearchOpen(false);setQuery('');if(focus)searchButton.current?.focus()};
  const visiblePlayers=useMemo(()=>players.filter(p=>matchesPlayer(p,query)),[players,query]);
  const [archive,setArchive]=useState(null),[preparing,setPreparing]=useState(false),[downloadProgress,setDownloadProgress]=useState('');
+ const directBusy=useRef(false);const [directError,setDirectError]=useState('');
  // Saving several photos: share of the photos prepared so far (bar on the save button).
  const [saveProgress,setSaveProgress]=useState(0);
  const [removal,setRemoval]=useState({description:'',contact:'',sent:null,busy:false});
@@ -178,25 +179,29 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
  // a tab tap; opening or leaving a photo never slides, so the #45 photo morph finds the grid in place).
  const [tabDir,setTabDir]=useState(null);
  const panelKey=mediaPage;
- const resetSelection=()=>{cancelSelectAll();setWholePhotoSelection(false);resetListing();setSelected([]);setDetail(null);setFilter('all');setArchive(null);setError('')};
+ const resetSelection=()=>{setDownloadProgress('');setDirectError('');cancelSelectAll();setWholePhotoSelection(false);resetListing();setSelected([]);setDetail(null);setFilter('all');setArchive(null);setError('')};
  const selectPlayer=p=>{
+  if(directBusy.current)return;
   setPlayer(player?.id===p.id?null:p);
   resetSelection();closeSearch();
  };
  // The heart pops only right after it is added (not for favourites restored on page load).
  const [popFav,setPopFav]=useState(null);
  const switchTab=next=>{
-  if(next===mediaPage)return;
+  if(next===mediaPage||directBusy.current)return;
   setMediaPage(next);setPage(next);resetSelection();
   setTabDir({key:next,dir:next==='videos'?'next':'prev'});
  };
  const toggleFav=id=>{cancelSelectAll();setFavorites(prev=>{const next=prev.includes(id)?prev.filter(x=>x!==id):[...prev,id];try{localStorage.setItem('fg_fav_'+slug,JSON.stringify(next))}catch{}return next})};
  const toggleSelected=id=>{
-  cancelSelectAll();setWholePhotoSelection(false);
+  if(directBusy.current)return;
+  setDownloadProgress('');setDirectError('');setArchive(null);cancelSelectAll();setWholePhotoSelection(false);
   setSelected(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
  };
  const selectedIds=useMemo(()=>new Set(selected),[selected]);
  async function selectAllPhotos(){
+  if(directBusy.current)return;
+  setDownloadProgress('');setDirectError('');setArchive(null);
   const current=++selectionRequest.current;
   setSelectingAll(true);setError('');
   try{
@@ -237,7 +242,7 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
  const celebrate=()=>{setSavedAt(Date.now());clearTimeout(savedTimer.current);savedTimer.current=setTimeout(()=>setSavedAt(0),1800)};
  useEffect(()=>()=>clearTimeout(savedTimer.current),[]);
  const detailReady=()=>{const img=document.querySelector('.fge-detail-image img');return img?.decode?Promise.race([img.decode().catch(()=>{}),new Promise(r=>setTimeout(r,150))]):null};
- const openDetail=(item,img)=>{gridScroll.current=window.scrollY;setTabDir(null);if(img)img.style.viewTransitionName='fg-photo';
+ const openDetail=(item,img)=>{if(directBusy.current)return;gridScroll.current=window.scrollY;setTabDir(null);if(img)img.style.viewTransitionName='fg-photo';
   const transition=withViewTransition(()=>{flushSync(()=>{setDetail(item);setPage('detail');setArchive(null)});window.scrollTo({top:0,behavior:'instant'});return detailReady()});
   const clear=()=>{if(img)img.style.viewTransitionName=''};if(transition)transition.finished.then(clear,clear);else clear()};
  const closeDetail=()=>{const id=detail?.id,target=mediaPage;let tile=null;
@@ -298,13 +303,14 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
   window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)});
  // The photos next to the one shown are fetched ahead, so a swipe lands on a ready photo.
  useEffect(()=>{if(page!=='detail'||detailIndex<0)return;for(const step of [-1,1]){const near=viewed[detailIndex+step],src=near&&imageFor(near);if(src){const pre=new Image();pre.decoding='async';pre.src=src}}},[page,detailIndex,viewed]);
- async function prepare(formats,scope){
+ async function prepare(formats,scope,auto=false){
   if(preparing)return;setPreparing(true);setError('');setArchive(null);
   try{
    const sel=scope||(selected.length?{scope:'selection',mediaIds:selected}:player?{scope:'player',playerId:player.id}:{scope:'event'});
    const r=await fetch(base(slug)+'/archive',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...sel,formats})}),d=await r.json();
    if(!r.ok)throw Error(d.message||'เตรียมไฟล์ไม่สำเร็จ');setArchive(d);
-  }catch(e){setError(e.message)}finally{setPreparing(false)}
+   if(auto){const first=d.parts?.[0];if(!first)throw Error('ไม่มีชุดไฟล์ที่พร้อมดาวน์โหลด');triggerDownload(first.url,first.name);setDownloadProgress(d.parts.length>1?'เริ่มดาวน์โหลดชุดแรกแล้ว · ชุดที่เหลืออยู่ด้านล่าง':'ส่งไฟล์ ZIP ไปยังเบราว์เซอร์แล้ว');}
+  }catch(e){setError(e.message);if(auto){setDirectError(e.message);setDownloadProgress('')}}finally{setPreparing(false)}
  }
  // The original JPEG for saving comes straight from the download Worker, so no file bytes pass through
  // Vercel (Hobby: 10 GB Fast Origin Transfer a month, then the project is paused). If the Worker's
@@ -317,6 +323,18 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
   const response=await fetch(fileUrl(f)+'?share=1',{cache:'no-store'});
   if(!response.ok)throw Error('ดาวน์โหลดภาพไม่สำเร็จ ('+response.status+')');
   return response.blob();
+ }
+ function triggerDownload(url,name){const a=document.createElement('a');a.href=url;a.download=name||'';document.body.appendChild(a);a.click();a.remove()}
+ async function directDownload(){
+  if(directBusy.current||preparing||selectingAll||!selected.length)return;
+  directBusy.current=true;setDirectError('');setError('');setArchive(null);setDownloadProgress('');
+  try{
+   if(!isVideo&&selected.length===1&&!wholePhotoSelection){await savePhotos({mediaIds:[...selected],direct:true});return}
+   if(isVideo&&selected.length===1){const original=items.find(x=>x.id===selected[0])?.files.find(f=>f.variant==='VIDEO_ORIGINAL');if(original){triggerDownload(fileUrl(original),original.filename);setDownloadProgress('ส่งวิดีโอไปยังเบราว์เซอร์แล้ว');return}}
+   setDownloadProgress('กำลังเตรียมไฟล์ ZIP…');
+   const scope=!isVideo&&wholePhotoSelection?(player?{scope:'player',playerId:player.id}:{scope:'event'}):{scope:'selection',mediaIds:[...selected]};
+   await prepare(isVideo?{video:true}:{jpeg:true},scope,true);
+  }finally{directBusy.current=false}
  }
  async function savePhotos(scope){
   if(preparing)return;
@@ -337,11 +355,12 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
     files.push(new File([blob],/\\.(jpe?g)$/i.test(filename)?filename:filename+'.jpg',{type:'image/jpeg'}));
    }
    // iOS Photos import is mediated by the native Share Sheet. A website cannot silently write to Photos.
+   let shared=false;
    if(navigator.share&&navigator.canShare?.({files})){
     setDownloadProgress('');
-    await navigator.share({files});
-    celebrate();
-   }else{
+    try{await navigator.share({files});shared=true;celebrate()}catch(e){if(e.name==='AbortError')throw e;if(!scope?.direct)throw e;}
+   }
+   if(!shared){
     for(const file of files){
      const url=URL.createObjectURL(file),a=document.createElement('a');
      a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();
@@ -351,7 +370,8 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
     celebrate();
    }
   }catch(e){
-   if(e.name!=='AbortError')setError(e.message||'ไม่สามารถดาวน์โหลดภาพได้');
+   if(e.name!=='AbortError'){const message=e.message||'ไม่สามารถดาวน์โหลดภาพได้';setError(message);if(scope?.direct)setDirectError(message)}
+   if(scope?.direct)setDownloadProgress('');
   }finally{setPreparing(false);setSaveProgress(0)}
  }
  async function sendRemoval(e){
@@ -415,12 +435,16 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
    {listFailed?<button type="button" className="fge-load" onClick={()=>{setListFailed(false);setListRetry(n=>n+1)}}>ลองโหลดอีกครั้ง</button>
     :hasMore&&(isVideo||typeof IntersectionObserver==='undefined')&&<button type="button" className="fge-load" onClick={()=>setPageNo(n=>n+1)} disabled={!canLoadMore}>โหลดเพิ่ม</button>}
    {!hasMore&&!loading&&!listFailed&&viewed.length>0&&<p className="fge-end"><Icon name="done" size={16}/>ดูครบแล้ว</p>}
-   {selected.length>0&&<div className="fge-sticky fge-selection-bar">
-    {!isVideo&&<div className="fge-selection-tools">
-     <button type="button" className="fge-load" disabled={selectingAll} onClick={selectAllPhotos}>{selectingAll?'กำลังเลือกรูป…':'เลือกทั้งหมด'}</button>
-     <button type="button" className="fge-load" onClick={()=>{cancelSelectAll();setSelected([]);setWholePhotoSelection(false)}}>ยกเลิกการเลือก</button>
-    </div>}
-    <button disabled={selectingAll} className="fge-primary" onClick={()=>{setArchive(null);setDownloadProgress('');setPage('downloads')}}>ดาวน์โหลดรูปที่เลือก <span className="fge-select-count" key={selected.length}>{fmt(selected.length)}</span> รายการ</button>
+   {selected.length>0&&<div className="fge-sticky fge-selection-bar fge-selection-compact" role="group" aria-label="จัดการไฟล์ที่เลือก">
+    <p className="fge-selection-status" role="status" aria-live="polite">{selectingAll?'กำลังเลือกรูป…':<>เลือกแล้ว <span className="fge-select-count" key={selected.length}>{fmt(selected.length)}</span> รายการ</>}</p>
+    <div className="fge-selection-icons">
+     {!isVideo&&<button type="button" className="fge-selection-icon" disabled={selectingAll||preparing} onClick={selectAllPhotos} aria-label="เลือกทั้งหมด" title="เลือกทั้งหมด"><svg className="fg-icon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 6 2 2 3-4M11 6h10M3 12l2 2 3-4M11 12h10M3 18l2 2 3-4M11 18h10"/></svg></button>}
+     <button type="button" className="fge-selection-icon" disabled={preparing} onClick={()=>{cancelSelectAll();setSelected([]);setWholePhotoSelection(false);setArchive(null);setDirectError('');setDownloadProgress('')}} aria-label="ยกเลิกการเลือก" title="ยกเลิกการเลือก"><svg className="fg-icon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m9 9 6 6m0-6-6 6"/></svg></button>
+     <button type="button" disabled={selectingAll||preparing} className="fge-selection-icon fge-selection-download" aria-label="ดาวน์โหลดไฟล์ที่เลือก" title="ดาวน์โหลด" onClick={directDownload}><Icon name="download" size={23}/></button>
+    </div>
+    {downloadProgress&&<p className="fge-selection-status" role="status">{downloadProgress}</p>}
+    {directError&&<p className="fge-selection-status" role="alert">{directError}</p>}
+    {archive?.parts?.length>0&&<details><summary className="fge-selection-status">{archive.parts.length>1?'ชุดดาวน์โหลดเพิ่มเติม / ลองใหม่':'ลองดาวน์โหลด ZIP อีกครั้ง'}</summary><div className="fge-direct-parts">{archive.parts.map(p=><a key={p.index} className="fge-part" href={p.url} download={p.name}>ชุดที่ {p.index+1} · {fmtBytes(p.bytes)}<Icon name="download" size={16}/></a>)}</div></details>}
    </div>}
   </div>}
   {page==='detail'&&detail&&<><div className="fge-detail-image" ref={detailFrame} onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}>{detail.kind==='video'&&detail.files.some(f=>f.variant==='VIDEO_PREVIEW')

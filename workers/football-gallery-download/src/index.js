@@ -30,18 +30,29 @@ async function verifyTicket(env,ticket){
 }
 
 const appHeaders=env=>({authorization:'Bearer '+env.FG_DOWNLOAD_SECRET,'content-type':'application/json',...(env.VERCEL_PROTECTION_BYPASS?{'x-vercel-protection-bypass':env.VERCEL_PROTECTION_BYPASS}:{})});
-let token={value:null,exp:0};
+// Concurrent requests share one token request. After a failure (for example the owner's Google
+// connection was revoked) this isolate waits TOKEN_RETRY_MS before asking the app again, instead of
+// asking once per preview; previews answer 503 meanwhile and recover by themselves after a reconnect.
+const TOKEN_RETRY_MS=30000;
+let token={value:null,exp:0},tokenPending=null,tokenFailedUntil=0;
 async function driveToken(env,force=false){
  if(!force&&token.value&&token.exp>Date.now()+120000)return token.value;
- const r=await fetch(appUrl(env,'/api/football-gallery/internal/drive-token'),{method:'POST',headers:appHeaders(env)});
- if(!r.ok)throw new Error('token '+r.status);
- const d=await r.json();token={value:d.accessToken,exp:d.expiresAt};
- return token.value;
+ if(Date.now()<tokenFailedUntil)throw new Error('token retry wait');
+ if(!tokenPending)tokenPending=(async()=>{
+  try{
+   const r=await fetch(appUrl(env,'/api/football-gallery/internal/drive-token'),{method:'POST',headers:appHeaders(env)});
+   if(!r.ok){r.body?.cancel();throw new Error('token '+r.status)}
+   const d=await r.json();token={value:d.accessToken,exp:d.expiresAt};tokenFailedUntil=0;
+   return token.value;
+  }catch(e){tokenFailedUntil=Date.now()+TOKEN_RETRY_MS;throw e}
+  finally{tokenPending=null}
+ })();
+ return tokenPending;
 }
 async function authorize(env,ticket,rangeStart,withList=false){
  const r=await fetch(appUrl(env,'/api/football-gallery/internal/stream'),{method:'POST',headers:appHeaders(env),body:JSON.stringify({ticket,rangeStart,...(withList?{allowed:true}:{})})});
  const body=await r.json().catch(()=>({}));
- if(r.ok&&body.accessToken)token={value:body.accessToken,exp:body.expiresAt};
+ if(r.ok&&body.accessToken){token={value:body.accessToken,exp:body.expiresAt};tokenFailedUntil=0}
  return {status:r.status,body};
 }
 
