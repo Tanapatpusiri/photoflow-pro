@@ -415,12 +415,13 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
    {listFailed?<button type="button" className="fge-load" onClick={()=>{setListFailed(false);setListRetry(n=>n+1)}}>ลองโหลดอีกครั้ง</button>
     :hasMore&&(isVideo||typeof IntersectionObserver==='undefined')&&<button type="button" className="fge-load" onClick={()=>setPageNo(n=>n+1)} disabled={!canLoadMore}>โหลดเพิ่ม</button>}
    {!hasMore&&!loading&&!listFailed&&viewed.length>0&&<p className="fge-end"><Icon name="done" size={16}/>ดูครบแล้ว</p>}
-   {selected.length>0&&<div className="fge-sticky fge-selection-bar">
-    {!isVideo&&<div className="fge-selection-tools">
-     <button type="button" className="fge-load" disabled={selectingAll} onClick={selectAllPhotos}>{selectingAll?'กำลังเลือกรูป…':'เลือกทั้งหมด'}</button>
-     <button type="button" className="fge-load" onClick={()=>{cancelSelectAll();setSelected([]);setWholePhotoSelection(false)}}>ยกเลิกการเลือก</button>
-    </div>}
-    <button disabled={selectingAll} className="fge-primary" onClick={()=>{setArchive(null);setDownloadProgress('');setPage('downloads')}}>ดาวน์โหลดรูปที่เลือก <span className="fge-select-count" key={selected.length}>{fmt(selected.length)}</span> รายการ</button>
+   {selected.length>0&&<div className="fge-sticky fge-selection-bar fge-selection-compact" role="group" aria-label="จัดการไฟล์ที่เลือก">
+    <p className="fge-selection-status" role="status" aria-live="polite">{selectingAll?'กำลังเลือกรูป…':<>เลือกแล้ว <span className="fge-select-count" key={selected.length}>{fmt(selected.length)}</span> รายการ</>}</p>
+    <div className="fge-selection-icons">
+     {!isVideo&&<button type="button" className="fge-selection-icon" disabled={selectingAll} onClick={selectAllPhotos} aria-label="เลือกทั้งหมด" title="เลือกทั้งหมด"><svg className="fg-icon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 6 2 2 3-4M11 6h10M3 12l2 2 3-4M11 12h10M3 18l2 2 3-4M11 18h10"/></svg></button>}
+     <button type="button" className="fge-selection-icon" onClick={()=>{cancelSelectAll();setSelected([]);setWholePhotoSelection(false)}} aria-label="ยกเลิกการเลือก" title="ยกเลิกการเลือก"><svg className="fg-icon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m9 9 6 6m0-6-6 6"/></svg></button>
+     <button type="button" disabled={selectingAll} className="fge-selection-icon fge-selection-download" aria-label="ดาวน์โหลดไฟล์ที่เลือก" title="ดาวน์โหลด" onClick={()=>{setArchive(null);setDownloadProgress('');setPage('downloads')}}><Icon name="download" size={23}/></button>
+    </div>
    </div>}
   </div>}
   {page==='detail'&&detail&&<><div className="fge-detail-image" ref={detailFrame} onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}>{detail.kind==='video'&&detail.files.some(f=>f.variant==='VIDEO_PREVIEW')
