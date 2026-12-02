@@ -1,0 +1,13 @@
+/* Public privacy policy page (app/football-gallery/privacy/page.jsx). Builds on gallery.css tokens. */
+.fg-policy{line-height:1.7}
+.fg-policy-back{display:inline-block;color:var(--fg-muted);font-size:14px;text-decoration:none;margin:4px 0 22px}
+.fg-policy-back:hover{color:var(--fg-black)}
+.fg-policy h1{font-size:clamp(26px,7.5vw,32px);letter-spacing:-1px;line-height:1.2;font-weight:720;margin:0 0 6px}
+.fg-policy .fg-policy-date{color:var(--fg-muted);font-size:13px;margin:0 0 26px}
+.fg-policy section{margin:0 0 24px}
+.fg-policy h2{font-size:17px;letter-spacing:-.3px;line-height:1.35;margin:0 0 8px}
+.fg-policy p,.fg-policy li{font-size:15px;color:#3a3a3e;margin:0 0 8px;overflow-wrap:anywhere}
+.fg-policy ul{padding-left:20px;margin:0 0 8px}
+.fg-policy-en{background:var(--fg-soft);border-radius:16px;padding:14px 16px;margin-top:12px}
+.fg-policy-en p{font-size:14px}
+.fg-policy a{color:inherit}

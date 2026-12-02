@@ -336,3 +336,7 @@ body:has(> .fg-home-v2[data-carousel="true"]),
   height: 1px;
   clip-path: inset(50%);
 }
+
+/* Link to the public privacy policy (app/football-gallery/privacy) at the end of the front page. */
+.fg-home-v2 .fg-policy-link { margin-top: 40px; }
+.fg-home-v2 .fg-policy-link a { color: inherit; }
