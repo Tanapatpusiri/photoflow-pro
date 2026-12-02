@@ -86,3 +86,10 @@
 
 /* Download status and optional ZIP parts remain in the selection dock. */
 .fge-selection-compact details{min-width:0;max-width:100%}.fge-selection-compact summary{cursor:pointer}.fge-direct-parts{display:grid;gap:6px;max-height:150px;overflow-y:auto;margin-top:8px}.fge-direct-parts .fge-part{font-size:13px;padding:9px 12px}.fge-selection-compact [role="alert"]{color:#9a3a2c;overflow-wrap:anywhere}
+
+/* Gallery-only native long-press suppression; retain vertical scrolling and pinch zoom. */
+.fge-tile-image,.fge-tile-image img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+.fge-tile-image img{pointer-events:none}
+.fge-photo-column .fge-tile.is-selected{outline:none}
+.fge-photo-column .fge-tile.is-selected::after{content:"";position:absolute;inset:0;border:3px solid #303033;border-radius:inherit;pointer-events:none;z-index:1}
+.fge-photo-column .fge-tile-actions{z-index:2}
