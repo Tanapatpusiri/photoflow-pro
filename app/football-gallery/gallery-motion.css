@@ -26,7 +26,6 @@
 .fg-home-control,
 .fge-album-tabs button{transition:transform .15s ease-out}
 .fg-album-card:active,
-.fge-tile-image:active,
 .fg-home-control:active,
 .fge-album-tabs button:active{transform:scale(.97)}
 
