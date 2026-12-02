@@ -229,6 +229,7 @@ export default function FootballGallery({initialAlbums=[]}) {
      </form>
     </section>
    </div>}
+  <footer className="fg-footer fg-policy-link"><a href="/football-gallery/privacy">นโยบายความเป็นส่วนตัว</a></footer>
   </div>
  </main>
 }
