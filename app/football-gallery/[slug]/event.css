@@ -83,3 +83,6 @@
 .fge-selection-icons .fge-selection-icon:disabled{opacity:.45;cursor:not-allowed}
 .fge-selection-icons .fge-selection-icon:focus-visible{outline:2px solid #77777d;outline-offset:3px}
 @media(max-width:360px){.fge-selection-bar.fge-selection-compact{padding-inline:10px}}
+
+/* Download status and optional ZIP parts remain in the selection dock. */
+.fge-selection-compact details{min-width:0;max-width:100%}.fge-selection-compact summary{cursor:pointer}.fge-direct-parts{display:grid;gap:6px;max-height:150px;overflow-y:auto;margin-top:8px}.fge-direct-parts .fge-part{font-size:13px;padding:9px 12px}.fge-selection-compact [role="alert"]{color:#9a3a2c;overflow-wrap:anywhere}
