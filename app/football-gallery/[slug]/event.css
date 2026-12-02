@@ -73,3 +73,13 @@
 .fge-selection-bar .fge-primary{margin:0}
 .fge-selection-tools{display:flex;justify-content:flex-end;gap:8px}
 .fge-selection-tools .fge-load{width:auto;margin:0;min-height:44px;padding:8px 14px}
+
+/* Compact selection dock: preserve the existing sticky positioning and safe area. */
+.fge-selection-bar.fge-selection-compact{width:100%;max-width:100%;min-width:0;gap:8px;padding:10px 16px 12px;margin:16px 0;border:1px solid #e9e9eb;border-radius:24px;background:#fff;box-shadow:0 6px 22px #00000014}
+.fge-selection-compact .fge-selection-status{margin:0;color:#77777d;font-size:13px;line-height:18px;text-align:center;font-weight:500}
+.fge-selection-icons{display:flex;align-items:center;justify-content:space-evenly;gap:12px;min-width:0}
+.fge-selection-icons .fge-selection-icon{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:#f2f2f3;color:#222;cursor:pointer}
+.fge-selection-icons .fge-selection-download{background:#303033;color:#fff}
+.fge-selection-icons .fge-selection-icon:disabled{opacity:.45;cursor:not-allowed}
+.fge-selection-icons .fge-selection-icon:focus-visible{outline:2px solid #77777d;outline-offset:3px}
+@media(max-width:360px){.fge-selection-bar.fge-selection-compact{padding-inline:10px}}
