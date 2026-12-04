@@ -1,8 +1,18 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
 import {addFaces,faceModel} from './face-model';
+import {assessImageQuality,summarizeQuality} from './image-quality.mjs';
 
 const api='/api/football-gallery/admin';
+const flagLabels={resolution:'ความละเอียดต่ำ',soft:'รายละเอียดน้อย / อาจเบลอ',dark:'มืด',bright:'สว่างเกินไป'};
+function measurePreview(image){
+ const scale=Math.min(1,320/Math.max(image.width,image.height));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(3,Math.round(image.width*scale));canvas.height=Math.max(3,Math.round(image.height*scale));
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('ไม่สามารถอ่านภาพ');
+ ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ return assessImageQuality(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,image.width,image.height);
+}
+
 async function read(path,options){
  const response=await fetch(api+path,{cache:'no-store',...options});
  if(!response.ok){
@@ -24,6 +34,9 @@ function facePortrait(image,box){
 export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged}){
  const [groups,setGroups]=useState([]),[group,setGroup]=useState(null),[excluded,setExcluded]=useState(new Set()),[player,setPlayer]=useState('');
  const [status,setStatus]=useState(''),[error,setError]=useState(''),[scanning,setScanning]=useState(false),[saving,setSaving]=useState(false);
+ const [qualityRows,setQualityRows]=useState([]),[qualityOnly,setQualityOnly]=useState(false),[qualityFilter,setQualityFilter]=useState('review'),[qualityOpen,setQualityOpen]=useState(false);
+ const [confirmed,setConfirmed]=useState(new Set());
+ const stats=summarizeQuality(qualityRows);
  const run=useRef(null);
  const processedRequest=useRef(0);
  const saveLock=useRef(false);
@@ -32,15 +45,15 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   if(autoStart&&autoStart!==processedRequest.current){processedRequest.current=autoStart;onStarted?.();scan()}
  },[autoStart]);
 
- async function scan(){
+ async function scan(qualityAudit=false){
   if(run.current||saveLock.current)return;
   const controller=new AbortController(),signal=controller.signal;
   run.current=controller;
-  setScanning(true);setError('');setGroup(null);setGroups([]);setStatus('กำลังเตรียมระบบจัดกลุ่มใบหน้า…');
+  setScanning(true);setError('');setGroup(null);setGroups([]);setQualityRows([]);setQualityOnly(qualityAudit);setQualityOpen(false);setStatus(qualityAudit?'กำลังเตรียมตรวจคุณภาพภาพ…':'กำลังเตรียมระบบจัดกลุ่มใบหน้า…');
   let checked=0,failed=0;
-  const working=[];
+  const working=[],quality=[];
   try{
-   const model=await faceModel();
+   const model=qualityAudit?null:await faceModel();
    let cursor=null;
    do{
     signal.throwIfAborted();
@@ -54,13 +67,19 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
      try{
       const path='/face-preview?'+new URLSearchParams({event:eventId,media:photo.id});
       image=await createImageBitmap(await (await read(path,{signal})).blob());
-      const result=await model.detect(image);
-      const faces=result.face||[];
-      addFaces(working,faces,{id:photo.id,thumb:photo.thumb,title:photo.title},model.match.similarity,box=>facePortrait(image,box));
-     }catch(err){if(signal.aborted)throw err;failed++}
+      let measured=null;
+      try{measured=measurePreview(image)}catch{}
+      quality.push({id:photo.id,thumb:photo.thumb,title:photo.title,quality:measured});
+      if(!qualityAudit){
+       const result=await model.detect(image);
+       const faces=result.face||[];
+       addFaces(working,faces,{id:photo.id,thumb:photo.thumb,title:photo.title},model.match.similarity,box=>facePortrait(image,box));
+      }
+     }catch(err){if(signal.aborted)throw err;failed++;if(quality.at(-1)?.id!==photo.id)quality.push({id:photo.id,thumb:photo.thumb,title:photo.title,quality:null})}
      finally{image?.close()}
      checked++;
-     setStatus('ตรวจแล้ว '+checked.toLocaleString('th-TH')+' รูป · พบ '+working.length.toLocaleString('th-TH')+' กลุ่ม');
+     if(checked%10===0)setQualityRows([...quality]);
+     setStatus('ตรวจแล้ว '+checked.toLocaleString('th-TH')+' รูป'+(qualityAudit?'':' · พบ '+working.length.toLocaleString('th-TH')+' กลุ่ม'));
      await new Promise(resolve=>setTimeout(resolve,0));
     }
     cursor=data.nextCursor;
@@ -69,21 +88,21 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   }catch(err){if(!signal.aborted)setError(err.message)}
   finally{
    if(run.current===controller){
-    run.current=null;
+    run.current=null;setQualityRows([...quality]);
     if(!signal.aborted||checked){
      setGroups(working.map(({id,portrait,photos})=>({id,portrait,photos:[...photos.values()]})));
-     setStatus((signal.aborted?'หยุดตรวจ · ':'')+'ตรวจ '+checked+' รูป · พบ '+working.length+' กลุ่ม'+(failed?' · โหลดหรือตรวจไม่สำเร็จ '+failed+' รูป':''));
+     setStatus((signal.aborted?'หยุดตรวจ · ':'')+'ตรวจ '+checked+' รูป'+(qualityAudit?'':' · พบ '+working.length+' กลุ่ม')+(failed?' · โหลดหรือตรวจไม่สำเร็จ '+failed+' รูป':''));
     }else setStatus('หยุดตรวจแล้ว');
     setScanning(false);
    }
   }
  }
  function openGroup(next){
-  setGroup(next);setExcluded(new Set());setPlayer('');setError('');
+  setGroup(next);setExcluded(new Set());setConfirmed(new Set());setPlayer('');setError('');
  }
  async function apply(){
   if(saveLock.current||!group||!player)return;
-  const ids=group.photos.filter(photo=>!excluded.has(photo.id)).map(photo=>photo.id);
+  const ids=group.photos.filter(photo=>confirmed.has(photo.id)&&!excluded.has(photo.id)).map(photo=>photo.id);
   if(!ids.length)return;
   saveLock.current=true;setSaving(true);setError('');
   let tagged=0;
@@ -103,8 +122,17 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   <p>ระบบเสนอรูปที่น่าจะเป็นคนเดียวกัน เปิดกลุ่มเพื่อตรวจรูป แล้วเลือกนักเตะก่อนบันทึกแท็ก</p>
   <div className="fga-actions">
    {scanning?<button className="fga-chip" type="button" onClick={()=>run.current?.abort()}>หยุดจัดกลุ่ม</button>
-    :<button className="fga-chip" type="button" disabled={saving} onClick={scan}>{groups.length?'จัดกลุ่มใหม่':'เริ่มจัดกลุ่มใบหน้า'}</button>}
+    :<button className="fga-chip" type="button" disabled={saving} onClick={()=>scan(false)}>{groups.length?'จัดกลุ่มใหม่':'เริ่มจัดกลุ่มใบหน้า'}</button>}
+   {!scanning&&<button className="fga-chip" type="button" disabled={saving} onClick={()=>scan(true)}>ตรวจคุณภาพภาพเท่านั้น</button>}
   </div>
+  {qualityRows.length>0&&<section style={{margin:'12px 0',padding:14,borderRadius:16,background:'#f5f5f6',minWidth:0}} aria-label="ผลตรวจคุณภาพภาพ">
+   <h4>คุณภาพภาพตัวอย่าง</h4>
+   <p>ตรวจ {stats.total} รูป · ผ่าน {stats.passed} · ควรตรวจ {stats.review} · อ่านภาพไม่สำเร็จ {stats.failed}</p>
+   <p>วัดจาก Thumbnail ที่ระบบใช้อยู่ ไม่ใช่ไฟล์ต้นฉบับ และไม่ใช่คะแนนความแม่นยำในการระบุตัวบุคคล</p>
+   <button className="fga-chip" type="button" onClick={()=>setQualityOpen(v=>!v)} aria-expanded={qualityOpen}>{qualityOpen?'ซ่อนรายละเอียด':'ดูรายละเอียด'}</button>
+   {qualityOpen&&<><label>แสดงผล<select value={qualityFilter} onChange={e=>setQualityFilter(e.target.value)}><option value="review">ควรตรวจสอบ</option><option value="failed">อ่านภาพไม่สำเร็จ</option><option value="all">ทั้งหมด</option></select></label>
+    <div className="fga-face-grid">{qualityRows.filter(r=>qualityFilter==='all'||(qualityFilter==='failed'?!r.quality:!!r.quality?.flags.length)).map(r=><div key={r.id} style={{minWidth:0,overflowWrap:'anywhere'}}><img src={r.thumb} alt={r.title||'ภาพตัวอย่าง'} loading="lazy"/><small>{r.quality?r.quality.width+' × '+r.quality.height+' px · '+(r.quality.flags.map(f=>flagLabels[f]).join(', ')||'ผ่านเกณฑ์เบื้องต้น'):'อ่านภาพไม่สำเร็จ'}</small></div>)}</div></>}
+  </section>}
   {status&&<p role="status">{status}</p>}
   {error&&<p className="fga-message" role="alert">{error}</p>}
   {!group&&groups.length>0&&<div className="fga-face-grid">{groups.map(item=>
@@ -112,15 +140,15 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   )}</div>}
   {group&&<>
    <button className="fga-link" type="button" disabled={saving} onClick={()=>setGroup(null)}>‹ ทุกบุคคล</button>
-   <h4>บุคคลที่ {group.id}</h4>
+   <h4>บุคคลที่ {group.id}</h4><p>เลือกยืนยันเฉพาะรูปที่ตรวจแล้วด้วยตนเอง ({confirmed.size}/{group.photos.length})</p>
    <div className="fga-face-grid">{group.photos.map(photo=>
-    <label key={photo.id}><img src={photo.thumb} alt={photo.title||'รูปในกลุ่ม'} loading="lazy"/><span><input type="checkbox" checked={!excluded.has(photo.id)} disabled={saving} onChange={()=>setExcluded(previous=>{const next=new Set(previous);if(next.has(photo.id))next.delete(photo.id);else next.add(photo.id);return next})}/>ใช้รูปนี้</span></label>
+    <label key={photo.id}><img src={photo.thumb} alt={photo.title||'รูปในกลุ่ม'} loading="lazy"/><span><input type="checkbox" checked={confirmed.has(photo.id)&&!excluded.has(photo.id)} disabled={saving} onChange={e=>{const checked=e.target.checked;setConfirmed(previous=>{const next=new Set(previous);if(checked)next.add(photo.id);else next.delete(photo.id);return next});setExcluded(previous=>{const next=new Set(previous);next.delete(photo.id);return next})}}/>ยืนยันรูปนี้</span></label>
    )}</div>
    <label>เลือกนักเตะ<select value={player} onChange={e=>setPlayer(e.target.value)} disabled={saving||!players.length}>
     <option value="">เลือกชื่อ</option>{players.map(p=><option key={p.id} value={p.id}>{p.name}{p.jersey?' #'+p.jersey:''}</option>)}
    </select></label>
    {!players.length&&<p>เพิ่มรายชื่อนักเตะในอัลบั้มก่อนบันทึกแท็ก</p>}
-   <button className="fga-primary" type="button" disabled={saving||!player||excluded.size===group.photos.length} onClick={apply}>{saving?'กำลังบันทึก…':'บันทึกแท็ก '+(group.photos.length-excluded.size)+' รูป'}</button>
+   <button className="fga-primary" type="button" disabled={saving||!player||confirmed.size===0} onClick={apply}>{saving?'กำลังบันทึก…':'บันทึกแท็ก '+confirmed.size+' รูป'}</button>
   </>}
  </section>;
 }
