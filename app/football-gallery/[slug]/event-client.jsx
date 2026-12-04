@@ -417,7 +417,7 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
   <Parts/>
   {!matchdays.some(day=>!matchdayDate||day.date===matchdayDate)&&<Empty message="ยังไม่มีวันแข่งขันที่เปิดให้เข้าชม"/>}
  </main>;
- return <main className="fge-shell">
+ return <main className="fge-shell" data-photo-detail={page==='detail'&&detail?.kind==='photo'?'true':undefined}>
   <header ref={heading} className="fge-nav fge-album-heading"><button onClick={goBack} className="fge-back" aria-label="ย้อนกลับ"><Icon name="back"/></button><h1>{event.title}</h1>{showFav?<button type="button" ref={favChip} className={'fge-fav-chip'+(filter==='favorites'?' active':'')} aria-pressed={filter==='favorites'} aria-label={'รายการโปรด '+fmt(favCount)+' รายการ'} onClick={toggleFavFilter}><Icon name="heart" size={16} filled/><span className="fge-fav-count" key={bump} data-bump={bump?'true':undefined}>{fmt(favCount)}</span></button>:null}{isMediaPage?<button ref={searchButton} type="button" className="fge-back fge-search-toggle" aria-label={searchOpen?'ปิดการค้นหา':'ค้นหานักเตะ'} aria-expanded={searchOpen} onClick={()=>{if(searchOpen)closeSearch();else setSearchOpen(true)}}><Icon name={searchOpen?'close':'search'}/></button>:<span className="fge-nav-spacer"/>}</header>
   {isMediaPage&&<>
    <nav className="fge-album-tabs" aria-label="เนื้อหาอัลบั้ม">
@@ -442,8 +442,8 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
         {item.kind==='video'&&<span className="fge-video-play"><Icon name="play" size={26}/></span>}
        </button>
        <div className="fge-tile-actions">
-        <button onClick={e=>{const adding=!favorites.includes(item.id);toggleFav(item.id);setPopFav(item.id);if(adding)launchHeart(e.currentTarget)}} data-pop={popFav===item.id&&favorites.includes(item.id)?'true':undefined} aria-label="รายการโปรด" aria-pressed={favorites.includes(item.id)}><Icon name="heart" size={17} filled={favorites.includes(item.id)}/></button>
-        <button onClick={()=>toggleSelected(item.id)} aria-label="เลือกไฟล์" aria-pressed={selectedIds.has(item.id)}><Icon name={selectedIds.has(item.id)?'check':'box'} size={17}/></button>
+        <button onClick={e=>{const adding=!favorites.includes(item.id);toggleFav(item.id);setPopFav(item.id);if(adding)launchHeart(e.currentTarget)}} data-pop={popFav===item.id&&favorites.includes(item.id)?'true':undefined} aria-label="รายการโปรด" aria-pressed={favorites.includes(item.id)}><Icon name="heart" size={18} filled={favorites.includes(item.id)}/></button>
+        <button onClick={()=>toggleSelected(item.id)} aria-label="เลือกไฟล์" aria-pressed={selectedIds.has(item.id)}><Icon name={selectedIds.has(item.id)?'check':'box'} size={18}/></button>
        </div>
        {item.kind==='video'&&<span className="fge-video-title">{item.title||'วิดีโอการแข่งขัน'}<small>{fmtBytes(item.files.filter(f=>f.variant==='VIDEO_ORIGINAL').reduce((n,f)=>n+Number(f.bytes),0))}</small></span>}
       </article>)}
@@ -467,15 +467,15 @@ export default function EventExperience({slug,initialData=null,matchdayDate=null
     {archive?.parts?.length>0&&<details><summary className="fge-selection-status">{archive.parts.length>1?'ชุดดาวน์โหลดเพิ่มเติม / ลองใหม่':'ลองดาวน์โหลด ZIP อีกครั้ง'}</summary><div className="fge-direct-parts">{archive.parts.map(p=><a key={p.index} className="fge-part" href={p.url} download={p.name}>ชุดที่ {p.index+1} · {fmtBytes(p.bytes)}<Icon name="download" size={16}/></a>)}</div></details>}
    </div>}
   </div>}
-  {page==='detail'&&detail&&<><div className="fge-detail-image" ref={detailFrame} onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}>{detail.kind==='video'&&detail.files.some(f=>f.variant==='VIDEO_PREVIEW')
+  {page==='detail'&&detail&&<section className={detail.kind==='photo'?'fge-photo-detail':'fge-video-detail'}><div className="fge-detail-image" ref={detailFrame} onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}>{detail.kind==='video'&&detail.files.some(f=>f.variant==='VIDEO_PREVIEW')
     ?<video controls preload="none" playsInline poster={imageFor(detail)||undefined} src={fileUrl(detail.files.find(f=>f.variant==='VIDEO_PREVIEW'))}/>
     :imageFor(detail)?<img src={imageFor(detail)} draggable={false} key={detail.id} onError={e=>retryPreview(e,preview(detail))} loading="eager" fetchPriority="high" decoding="async" alt={detail.title||'ภาพการแข่งขัน'}/>:<Empty message="ไฟล์นี้ไม่มีภาพตัวอย่าง"/>}</div>
-   <div className="fge-card"><h2>{detail.title||'ภาพการแข่งขัน'}</h2><p>{event.title}{detail.captured_at?' · '+new Date(detail.captured_at).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}):''}</p><p>ไฟล์ต้นฉบับที่มีอยู่จริง</p></div>
+   {detail.kind==='video'&&<div className="fge-card"><h2>{detail.title||'ภาพการแข่งขัน'}</h2><p>{event.title}{detail.captured_at?' · '+new Date(detail.captured_at).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}):''}</p><p>ไฟล์ต้นฉบับที่มีอยู่จริง</p></div>}
    {detail.kind==='photo'&&<button className="fge-primary" data-saved={savedAt?'true':undefined} disabled={preparing} onClick={()=>savePhotos({mediaIds:[detail.id]})}><Icon name={savedAt?'done':'download'}/><span style={{marginLeft:10}}>{preparing?'กำลังเตรียมรูปภาพ…':savedAt?'บันทึกแล้ว':'ดาวน์โหลดรูปภาพ'}</span>{preparing&&saveProgress>0?<span className="fge-save-progress" aria-hidden="true" style={{'--p':saveProgress}}/>:null}{savedAt?<span className="fge-celebrate" aria-hidden="true" key={savedAt}>{[0,1,2,3,4,5,6,7].map(i=><i key={i} style={{'--i':i}}/>)}</span>:null}</button>}
    {detail.kind==='video'&&detail.files.filter(f=>f.variant==='VIDEO_ORIGINAL').map(f=><a key={f.id} className="fge-primary fge-link-button" href={fileUrl(f)}>ดาวน์โหลดวิดีโอต้นฉบับ</a>)}
    {downloadProgress&&<p className="fge-hint" role="status">{downloadProgress}</p>}
-   <p className="fge-hint">ไฟล์ที่ดาวน์โหลดเป็นต้นฉบับ ไม่ลดความละเอียดหรือแก้ไขข้อมูลสี</p>
-   <button className="fge-text-link" onClick={()=>{setRemoval(s=>({...s,sent:null}));setPage('removal')}}>ขอถอดภาพนี้</button></>}
+   <p className={detail.kind==='photo'?'fge-sr-only':'fge-hint'}>ไฟล์ที่ดาวน์โหลดเป็นต้นฉบับ ไม่ลดความละเอียดหรือแก้ไขข้อมูลสี</p>
+   <button className="fge-text-link" onClick={()=>{setRemoval(s=>({...s,sent:null}));setPage('removal')}}>ขอถอดภาพนี้</button></section>}
   {page==='downloads'&&<><div className="fge-card fge-event-summary"><h2>{selected.length?'รายการที่เลือก':player?.name||event.title}</h2><p>{selected.length?fmt(selected.length)+' รายการที่เลือก':player?fmt(player.photos)+' ภาพ':fmt(event.photos)+' ภาพ'}</p></div>
    {!isVideo&&(wholePhotoSelection||selected.length>1)?<>
     <button type="button" className="fge-primary" disabled={preparing} onClick={()=>prepare({jpeg:true},wholePhotoSelection?(player?{scope:'player',playerId:player.id}:{scope:'event'}):{scope:'selection',mediaIds:selected})}>{preparing?'กำลังเตรียมไฟล์…':'เตรียมดาวน์โหลด ZIP'}</button>

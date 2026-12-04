@@ -219,7 +219,7 @@ body:has(> .fg-home-v2[data-carousel="true"]),
 .fg-home-v2 .fg-album-carousel .fg-album-card {
   flex: 0 0 var(--card-width);
   width: var(--card-width);
-  border-radius: clamp(23px, 7.4vw, 32px);
+  border-radius: 45px;
   scroll-snap-align: center;
 }
 
