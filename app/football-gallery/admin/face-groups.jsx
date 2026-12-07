@@ -25,6 +25,7 @@ function facePortrait(image,box){
 // rescan. Without the engine (FG_FACE_ENGINE_URL not bound) the older in-browser scan is used.
 const n=value=>Number(value||0).toLocaleString('th-TH');
 const SECONDS_PER_PHOTO=2.6;
+const FEW_PHOTOS=3;
 const minutes=seconds=>seconds<60?'ไม่ถึง 1 นาที':'ประมาณ '+n(Math.ceil(seconds/60))+' นาที';
 const processed=s=>s.done+s.failed+s.skipped;
 const serverGroups=people=>(people||[]).map(p=>({id:p.person,portrait:null,cover:p.cover,photos:p.photos}));
@@ -57,7 +58,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  const [groups,setGroups]=useState([]),[group,setGroup]=useState(null),[excluded,setExcluded]=useState(new Set()),[player,setPlayer]=useState('');
  const [status,setStatus]=useState(''),[error,setError]=useState(''),[scanning,setScanning]=useState(false),[saving,setSaving]=useState(false);
  const [server,setServer]=useState(null),[basis,setBasis]=useState(false);
- const [eta,setEta]=useState(null),[whole,setWhole]=useState(false),[tagged,setTagged]=useState({});
+ const [eta,setEta]=useState(null),[whole,setWhole]=useState(false),[tagged,setTagged]=useState({}),[showFew,setShowFew]=useState(false);
  const run=useRef(null);
  const processedRequest=useRef(0);
  const pendingStart=useRef(false);
@@ -68,7 +69,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  useEffect(()=>()=>run.current?.abort(),[]);
  useEffect(()=>{
   let live=true;
-  setServer(null);setTagged({});
+  setServer(null);setTagged({});setShowFew(false);
   const browserMode=()=>{setServer(false);if(pendingStart.current){pendingStart.current=false;scan()}};
   read('/face-groups?'+new URLSearchParams({event:eventId})).then(r=>r.json()).then(d=>{
    if(!live)return;
@@ -244,6 +245,12 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  const done=server?processed(server):0;
  const percent=server&&server.photos?Math.min(100,Math.round(done/server.photos*100)):0;
  const taggedCount=Object.keys(tagged).length;
+ // Groups are ordered by photo count. Small ones (mostly other teams' players or a second group of
+ // a child already above) fold away so the team fits on a phone screen.
+ const ranked=groups.map((item,index)=>({item,index}));
+ const many=ranked.filter(({item})=>item.photos.length>=FEW_PHOTOS||tagged[item.id]);
+ const few=many.length?ranked.filter(({item})=>item.photos.length<FEW_PHOTOS&&!tagged[item.id]):[];
+ const shown=showFew||!many.length?ranked:many;
  const keep=group?group.photos.length-excluded.size:0;
 
  return <section className="fga-face-groups" aria-label="จัดกลุ่มใบหน้า" ref={top}>
@@ -292,7 +299,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
     {taggedCount>0&&<span className="fga-fg-done">{Icon.check}แท็กแล้ว {n(taggedCount)} คน</span>}
    </div>
    <p className="fga-fg-muted">แตะที่รูปหน้าเพื่อตรวจรูปและใส่ชื่อนักเตะ</p>
-   <ul className="fga-fg-people">{groups.map((item,index)=><li key={item.id}>
+   <ul className="fga-fg-people">{shown.map(({item,index})=><li key={item.id}>
     <button id={'fga-fg-person-'+item.id} type="button" className={tagged[item.id]?'is-tagged':''} onClick={()=>openGroup(item)}>
      <span className="fga-fg-avatar">
       {item.portrait||(!server&&item.photos[0]?.thumb)?<img src={item.portrait||item.photos[0].thumb} alt="" loading="lazy"/>:<span className="fga-fg-avatar-empty">{Icon.face}</span>}
@@ -302,6 +309,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
      <span className="fga-fg-count">{n(item.photos.length)} รูป</span>
     </button>
    </li>)}</ul>
+   {few.length>0&&!showFew&&<button className="fga-fg-few" type="button" onClick={()=>setShowFew(true)}>แสดงอีก {n(few.length)} คนที่พบ {FEW_PHOTOS-1} รูป<span>มักเป็นคนนอกทีม หรือคนเดียวกับกลุ่มด้านบน</span></button>}
   </>}
 
   {server&&server.confirmed&&!scanning&&!group&&<details className="fga-fg-more">
