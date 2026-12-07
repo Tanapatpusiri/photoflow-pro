@@ -44,9 +44,10 @@ async function readGroups(eventId){
  const groups=new Map();
  for(const r of rows){
   if(!groups.has(r.person))groups.set(r.person,{person:r.person,cover:null,photos:[]});
-  const g=groups.get(r.person);
-  if(r.cover||!g.cover)g.cover={media:r.media_id,box:[r.box_x,r.box_y,r.box_w,r.box_h].map(Number)};
-  g.photos.push({id:r.media_id,title:r.title,thumb:r.has_thumb?'/api/football-gallery/admin/preview?media='+r.media_id:null});
+  const g=groups.get(r.person),box=[r.box_x,r.box_y,r.box_w,r.box_h].map(Number);
+  if(r.cover||!g.cover)g.cover={media:r.media_id,box};
+  // One face per person per photo (cannot-link rule), so its box marks this child in the photo.
+  g.photos.push({id:r.media_id,title:r.title,box,thumb:r.has_thumb?'/api/football-gallery/admin/preview?media='+r.media_id:null});
  }
  return [...groups.values()];
 }

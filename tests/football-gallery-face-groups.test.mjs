@@ -82,6 +82,11 @@ assert.match(route,/basis_confirmed_at IS NOT NULL/,'no scan before the admin co
 assert.match(route,/action==='purge'/);
 for(const action of ['face.basis-confirm','face.restart','face.purge'])assert.ok(route.includes(`'${action}'`),action);
 assert.doesNotMatch(route,/embedding[^\n]*reply\(/,'embeddings are never sent to the browser');
+assert.match(route,/g\.photos\.push\(\{id:r\.media_id,title:r\.title,box,/,'each grouped photo carries its face box for the review tiles');
+const studio=await readFile('app/football-gallery/admin/face-groups.jsx','utf8');
+assert.match(studio,/onClick=\{\(\)=>runServer\(server\)\}>ทำต่อ</,'an unfinished run resumes instead of starting over');
+assert.match(studio,/confirm\('จัดกลุ่มใหม่ทั้งหมด\?/,'starting over asks first');
+assert.match(studio,/disabled=\{busy\|\|!basis\|\|!server\.photos\}/,'grouping starts only after the consent box is ticked');
 for(const file of ['app/football-gallery/[slug]/event-client.jsx','app/api/football-gallery/events/[slug]/route.js'])assert.doesNotMatch(await readFile(file,'utf8'),/fg_faces|face-groups/,'parents never see face data: '+file);
 assert.match(await readFile('app/api/football-gallery/admin/retention-data-inventory/route.js','utf8'),/FROM fg_faces/);
 const policy=(await readFile('app/football-gallery/privacy/page.jsx','utf8')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
