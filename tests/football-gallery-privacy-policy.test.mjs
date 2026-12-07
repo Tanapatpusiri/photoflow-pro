@@ -12,7 +12,7 @@ assert.match(page,/export const metadata=\{title:'นโยบายความ
 assert.doesNotMatch(page,/index:false/,'the policy page is public');
 assert.doesNotMatch(page,/cookies\(|grantFor|db\(\)/,'a static page: no album access or database needed');
 assert.match(page,/import '\.\.\/gallery\.css';/);
-assert.match(text,/มีผลตั้งแต่ 2 ธันวาคม 2569/);
+assert.match(text,/มีผลตั้งแต่ 7 ธันวาคม 2569/);
 
 // What is stored: tagging data of players, consent records, removal requests, no viewer accounts or trackers.
 const {readdir}=await import('node:fs/promises');

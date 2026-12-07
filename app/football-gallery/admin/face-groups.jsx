@@ -21,16 +21,105 @@ function facePortrait(image,box){
  return canvas.toDataURL('image/jpeg',0.8);
 }
 
+// Server-side grouping (private face engine): progress and groups are saved, so a refresh does not
+// rescan. Without the engine (FG_FACE_ENGINE_URL not bound) the older in-browser scan is used.
+const serverProgress=s=>'ตรวจแล้ว '+(s.done+s.failed+s.skipped).toLocaleString('th-TH')+' จาก '+s.photos.toLocaleString('th-TH')+' รูป · พบ '+s.groups.toLocaleString('th-TH')+' กลุ่ม'
+ +(s.failed?' · ตรวจไม่สำเร็จ '+s.failed.toLocaleString('th-TH')+' รูป':'')
+ +(s.error==='TOO_MANY_FACES'?' · ใบหน้ามากเกินไป กรุณาแยกเป็นวันแข่งขัน':'');
+const serverGroups=people=>(people||[]).map(p=>({id:p.person,portrait:null,cover:p.cover,photos:p.photos}));
+
 export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged}){
  const [groups,setGroups]=useState([]),[group,setGroup]=useState(null),[excluded,setExcluded]=useState(new Set()),[player,setPlayer]=useState('');
  const [status,setStatus]=useState(''),[error,setError]=useState(''),[scanning,setScanning]=useState(false),[saving,setSaving]=useState(false);
+ const [server,setServer]=useState(null),[basis,setBasis]=useState(false);
  const run=useRef(null);
  const processedRequest=useRef(0);
+ const pendingStart=useRef(false);
+ const triedPortraits=useRef(new Set());
  const saveLock=useRef(false);
  useEffect(()=>()=>run.current?.abort(),[]);
  useEffect(()=>{
-  if(autoStart&&autoStart!==processedRequest.current){processedRequest.current=autoStart;onStarted?.();scan()}
+  let live=true;
+  setServer(null);
+  const browserMode=()=>{setServer(false);if(pendingStart.current){pendingStart.current=false;scan()}};
+  read('/face-groups?'+new URLSearchParams({event:eventId})).then(r=>r.json()).then(d=>{
+   if(!live)return;
+   if(!d.engine)return browserMode();
+   setServer(d);setGroups(serverGroups(d.people));
+   if(d.grouped||d.done)setStatus(serverProgress(d));
+   const requested=pendingStart.current;pendingStart.current=false;
+   if(d.needsWork||(requested&&d.confirmed))runServer(d);
+  }).catch(()=>{if(live)browserMode()});
+  return ()=>{live=false};
+ },[eventId]);
+ useEffect(()=>{
+  if(!autoStart||autoStart===processedRequest.current)return;
+  processedRequest.current=autoStart;onStarted?.();
+  if(server===null)pendingStart.current=true;
+  else if(server){if(server.confirmed)runServer(server)}
+  else scan();
  },[autoStart]);
+ // Portraits for saved groups: cropped in the browser from the admin THUMB with the stored face box.
+ useEffect(()=>{
+  const todo=groups.filter(g=>!g.portrait&&g.cover&&!triedPortraits.current.has(g.cover.media+':'+g.cover.box));
+  if(!server||!todo.length)return;
+  const controller=new AbortController(),signal=controller.signal;
+  (async()=>{
+   for(const g of todo){
+    let image;
+    try{
+     const path='/face-preview?'+new URLSearchParams({event:eventId,media:g.cover.media});
+     image=await createImageBitmap(await (await read(path,{signal})).blob());
+     const [x,y,w,h]=g.cover.box,portrait=facePortrait(image,[x*image.width,y*image.height,w*image.width,h*image.height]);
+     if(!signal.aborted)setGroups(prev=>prev.map(p=>p.id===g.id&&p.cover===g.cover?{...p,portrait}:p));
+    }catch{if(signal.aborted)return;triedPortraits.current.add(g.cover.media+':'+g.cover.box)}
+    finally{image?.close()}
+   }
+  })();
+  return ()=>controller.abort();
+ },[server,groups.map(g=>g.id+':'+(g.portrait?1:0)).join()]);
+
+ async function post(body,signal){
+  return (await read('/face-groups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({eventId,...body}),signal})).json();
+ }
+ async function runServer(current,restart=false){
+  if(run.current||saveLock.current)return;
+  pendingStart.current=false;
+  const controller=new AbortController(),signal=controller.signal;
+  run.current=controller;
+  setScanning(true);setError('');setGroup(null);
+  try{
+   let s=current;
+   if(!s.confirmed)s=await post({action:'confirm',confirmed:true},signal);
+   if(restart){setGroups([]);s=await post({action:'restart'},signal)}
+   setStatus('กำลังจัดกลุ่มใบหน้า…');
+   while(s.needsWork){
+    signal.throwIfAborted();
+    s=await post({action:'step'},signal);
+    setServer(s);setStatus(serverProgress(s));
+   }
+   const d=await (await read('/face-groups?'+new URLSearchParams({event:eventId}),{signal})).json();
+   if(d.engine){setServer(d);setGroups(serverGroups(d.people));setStatus(serverProgress(d))}
+  }catch(err){if(!signal.aborted)setError(err.message)}
+  finally{
+   if(run.current===controller){
+    run.current=null;setScanning(false);
+    if(signal.aborted)setStatus('หยุดจัดกลุ่มแล้ว · ส่วนที่ตรวจแล้วถูกบันทึกไว้');
+   }
+  }
+ }
+ async function purge(){
+  if(run.current||saveLock.current)return;
+  if(!confirm('ลบข้อมูลใบหน้าทั้งหมดของอัลบั้มนี้? แท็กนักเตะที่บันทึกแล้วจะยังอยู่'))return;
+  saveLock.current=true;setSaving(true);setError('');
+  try{
+   await post({action:'purge'});
+   setGroups([]);setGroup(null);setBasis(false);
+   const d=await (await read('/face-groups?'+new URLSearchParams({event:eventId}))).json();
+   setServer(d.engine?d:false);setStatus('ลบข้อมูลใบหน้าของอัลบั้มนี้แล้ว');
+  }catch(err){setError(err.message)}
+  finally{saveLock.current=false;setSaving(false)}
+ }
 
  async function scan(){
   if(run.current||saveLock.current)return;
@@ -101,14 +190,20 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  return <section className="fga-face-groups" aria-label="จัดกลุ่มใบหน้า">
   <h3>จัดกลุ่มใบหน้า</h3>
   <p>ระบบเสนอรูปที่น่าจะเป็นคนเดียวกัน เปิดกลุ่มเพื่อตรวจรูป แล้วเลือกนักเตะก่อนบันทึกแท็ก</p>
+  {server&&!server.confirmed&&<label className="fga-check"><input type="checkbox" checked={basis} disabled={scanning||saving} onChange={e=>setBasis(e.target.checked)}/>ผู้ปกครองของนักเตะในอัลบั้มนี้ยินยอมให้ระบบประมวลผลใบหน้าเพื่อจัดกลุ่มรูป ข้อมูลใบหน้าใช้เฉพาะในหน้านี้และลบได้ทุกเมื่อ</label>}
   <div className="fga-actions">
    {scanning?<button className="fga-chip" type="button" onClick={()=>run.current?.abort()}>หยุดจัดกลุ่ม</button>
+    :server===null?<button className="fga-chip" type="button" disabled>เริ่มจัดกลุ่มใบหน้า</button>
+    :server?<>
+     <button className="fga-chip" type="button" disabled={saving||(!server.confirmed&&!basis)} onClick={()=>runServer(server,server.grouped||server.done>0)}>{server.grouped||server.done>0?'จัดกลุ่มใหม่':'เริ่มจัดกลุ่มใบหน้า'}</button>
+     {server.confirmed&&<button className="fga-link" type="button" disabled={saving} onClick={purge}>ลบข้อมูลใบหน้า</button>}
+    </>
     :<button className="fga-chip" type="button" disabled={saving} onClick={scan}>{groups.length?'จัดกลุ่มใหม่':'เริ่มจัดกลุ่มใบหน้า'}</button>}
   </div>
   {status&&<p role="status">{status}</p>}
   {error&&<p className="fga-message" role="alert">{error}</p>}
   {!group&&groups.length>0&&<div className="fga-face-grid">{groups.map(item=>
-   <button key={item.id} type="button" onClick={()=>openGroup(item)}><img src={item.portrait} alt="" loading="lazy"/><strong>บุคคลที่ {item.id}</strong><span>{item.photos.length} รูป</span></button>
+   <button key={item.id} type="button" onClick={()=>openGroup(item)}><img src={item.portrait||item.photos[0]?.thumb||undefined} alt="" loading="lazy"/><strong>บุคคลที่ {item.id}</strong><span>{item.photos.length} รูป</span></button>
   )}</div>}
   {group&&<>
    <button className="fga-link" type="button" disabled={saving} onClick={()=>setGroup(null)}>‹ ทุกบุคคล</button>
