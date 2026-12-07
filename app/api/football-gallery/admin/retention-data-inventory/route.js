@@ -18,6 +18,7 @@ export async function GET(request){
    (SELECT COUNT(*)::int FROM fg_event_codes c WHERE c.event_id=e.id) AS codes,
    (SELECT COUNT(*)::int FROM fg_invites i WHERE i.event_id=e.id) AS invites,
    (SELECT COUNT(*)::int FROM fg_privacy_records p WHERE p.event_id=e.id) AS privacy_records,
+   (SELECT COUNT(*)::int FROM fg_faces f JOIN fg_media m ON m.id=f.media_id WHERE m.event_id=e.id) AS face_records,
    (SELECT COUNT(*)::int FROM fg_removal_requests r WHERE r.event_id=e.id) AS removal_requests,
    (SELECT COUNT(*)::int FROM fg_download_jobs j WHERE j.event_id=e.id) AS download_jobs,
    (SELECT COUNT(*)::int FROM fg_audit a WHERE a.event_id=e.id) AS audit_entries,

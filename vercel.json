@@ -1,6 +1,22 @@
 {
   "cleanUrls": true,
   "trailingSlash": false,
+  "services": {
+    "web": {
+      "root": ".",
+      "framework": "nextjs",
+      "bindings": [
+        {"type": "service", "service": "face-engine", "format": "url", "env": "FG_FACE_ENGINE_URL"}
+      ]
+    },
+    "face-engine": {
+      "root": "services/face-engine",
+      "entrypoint": "main:app"
+    }
+  },
+  "rewrites": [
+    {"source": "/(.*)", "destination": {"service": "web"}}
+  ],
   "headers": [
     {"source": "/(.*)", "headers": [{"key": "X-Content-Type-Options", "value": "nosniff"}]},
     {"source": "/football-gallery", "headers": [{"key": "X-Frame-Options", "value": "DENY"}, {"key": "Content-Security-Policy", "value": "frame-ancestors 'none'"}]},

@@ -11,7 +11,7 @@ role='admin';let result=await route.GET(req('event=event'));assert.equal(result.
 role='owner';result=await route.GET(req('event=bad'));assert.equal(result.status,400);
 found=false;result=await route.GET(req('event=event'));assert.equal(result.status,409);
 found=true;result=await route.GET(req('event=event'));assert.equal(result.status,200);assert.equal(result.body.counts.players,2);assert.equal(result.body.counts.privacy_records,2);assert.equal(result.body.counts.cross_event_links,1);assert.deepEqual(queries.at(-1).args,['event']);
-for(const table of ['fg_players','fg_media','fg_media_files','fg_media_players','fg_event_codes','fg_invites','fg_privacy_records','fg_removal_requests','fg_download_jobs','fg_audit','fg_retention_deletion_reviews','fg_settings'])assert.ok(queries.at(-1).sql.includes(table));
+for(const table of ['fg_players','fg_media','fg_media_files','fg_media_players','fg_event_codes','fg_invites','fg_privacy_records','fg_faces','fg_removal_requests','fg_download_jobs','fg_audit','fg_retention_deletion_reviews','fg_settings'])assert.ok(queries.at(-1).sql.includes(table));
 assert.ok(!/\b(DELETE|UPDATE|INSERT)\b/i.test(queries.at(-1).sql));
 const fixture=`WITH fg_events(id,event_date,retention_until,deletion_after) AS (VALUES ('a',DATE '2020-01-01',DATE '2021-01-01',NULL::date)),
  fg_players(id,event_id) AS (VALUES ('p1','a'),('p2','b')),
@@ -20,6 +20,7 @@ const fixture=`WITH fg_events(id,event_date,retention_until,deletion_after) AS (
  fg_media_players(media_id,player_id) AS (VALUES ('m1','p2')),
  fg_event_codes(event_id) AS (SELECT NULL::text WHERE false),fg_invites(event_id) AS (SELECT NULL::text WHERE false),
  fg_privacy_records(event_id,media_id,player_id) AS (VALUES ('b','m1',NULL::text),('a','m2',NULL::text)),
+ fg_faces(media_id) AS (SELECT NULL::text WHERE false),
  fg_removal_requests(event_id,media_id) AS (VALUES ('b','m1')),
  fg_download_jobs(event_id) AS (SELECT NULL::text WHERE false),fg_audit(event_id) AS (SELECT NULL::text WHERE false),
  fg_retention_deletion_reviews(event_id) AS (SELECT NULL::text WHERE false),fg_settings(key) AS (SELECT NULL::text WHERE false)
