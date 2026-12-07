@@ -28,6 +28,15 @@ const SECONDS_PER_PHOTO=2.6;
 const FEW_PHOTOS=3;
 const minutes=seconds=>seconds<60?'ไม่ถึง 1 นาที':'ประมาณ '+n(Math.ceil(seconds/60))+' นาที';
 const processed=s=>s.done+s.failed+s.skipped;
+// Which groups were tagged is remembered on this device (player id and photo count only, no names)
+// until the album is grouped again, so the badges survive a reload during a long tagging session.
+const memoryKey=eventId=>'fga-face-tagged:'+eventId;
+function recall(eventId,groupedAt){
+ try{const d=JSON.parse(localStorage.getItem(memoryKey(eventId))||'null');return groupedAt&&d?.groupedAt===groupedAt&&d.tagged&&typeof d.tagged==='object'?d.tagged:{}}catch{return {}}
+}
+function remember(eventId,groupedAt,tagged){
+ try{if(groupedAt)localStorage.setItem(memoryKey(eventId),JSON.stringify({groupedAt,tagged}));else localStorage.removeItem(memoryKey(eventId))}catch{}
+}
 const serverGroups=people=>(people||[]).map(p=>({id:p.person,portrait:null,cover:p.cover,photos:p.photos}));
 
 const Icon={
@@ -74,7 +83,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   read('/face-groups?'+new URLSearchParams({event:eventId})).then(r=>r.json()).then(d=>{
    if(!live)return;
    if(!d.engine)return browserMode();
-   setServer(d);setGroups(serverGroups(d.people));
+   setServer(d);setGroups(serverGroups(d.people));setTagged(recall(eventId,d.groupedAt));
    const requested=pendingStart.current;pendingStart.current=false;
    if(d.needsWork||(requested&&d.confirmed))runServer(d);
   }).catch(()=>{if(live)browserMode()});
@@ -135,7 +144,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
     setServer(s);trackPace(s);
    }
    const d=await (await read('/face-groups?'+new URLSearchParams({event:eventId}),{signal})).json();
-   if(d.engine){setServer(d);setGroups(serverGroups(d.people))}
+   if(d.engine){setServer(d);setGroups(serverGroups(d.people));setTagged(recall(eventId,d.groupedAt))}
   }catch(err){if(!signal.aborted)setError(err.message)}
   finally{
    if(run.current===controller){
@@ -155,7 +164,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   saveLock.current=true;setSaving(true);setError('');
   try{
    await post({action:'purge'});
-   setGroups([]);setGroup(null);setBasis(false);setTagged({});
+   setGroups([]);setGroup(null);setBasis(false);setTagged({});remember(eventId,null);
    const d=await (await read('/face-groups?'+new URLSearchParams({event:eventId}))).json();
    setServer(d.engine?d:false);setStatus('ลบข้อมูลใบหน้าของอัลบั้มนี้แล้ว');
   }catch(err){setError(err.message)}
@@ -232,7 +241,8 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
     count+=mediaIds.length;
    }
    const name=players.find(p=>p.id===player)?.name||'';
-   setTagged(previous=>({...previous,[group.id]:{player,name,count}}));
+   const next={...tagged,[group.id]:{player,count}};
+   setTagged(next);if(server)remember(eventId,server.groupedAt,next);
    setStatus('แท็ก '+name+' ใน '+n(count)+' รูปแล้ว');closeGroup();
    await onTagged?.();
   }catch(err){setError(err.message+(count?' · บันทึกแล้ว '+n(count)+' รูป':''))}
@@ -245,6 +255,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  const done=server?processed(server):0;
  const percent=server&&server.photos?Math.min(100,Math.round(done/server.photos*100)):0;
  const taggedCount=Object.keys(tagged).length;
+ const taggedName=id=>tagged[id]&&(players.find(p=>p.id===tagged[id].player)?.name||'แท็กแล้ว');
  // Groups are ordered by photo count. Small ones (mostly other teams' players or a second group of
  // a child already above) fold away so the team fits on a phone screen.
  const ranked=groups.map((item,index)=>({item,index}));
@@ -305,7 +316,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
       {item.portrait||(!server&&item.photos[0]?.thumb)?<img src={item.portrait||item.photos[0].thumb} alt="" loading="lazy"/>:<span className="fga-fg-avatar-empty">{Icon.face}</span>}
       {tagged[item.id]&&<span className="fga-fg-badge">{Icon.check}</span>}
      </span>
-     <strong>{tagged[item.id]?.name||'คนที่ '+(index+1)}</strong>
+     <strong>{taggedName(item.id)||'คนที่ '+(index+1)}</strong>
      <span className="fga-fg-count">{n(item.photos.length)} รูป</span>
     </button>
    </li>)}</ul>
@@ -325,7 +336,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
    <button className="fga-fg-back" type="button" disabled={saving} onClick={closeGroup}>{Icon.back}ทุกคน</button>
    <div className="fga-fg-person">
     <span className="fga-fg-avatar">{group.portrait?<img src={group.portrait} alt=""/>:<span className="fga-fg-avatar-empty">{Icon.face}</span>}</span>
-    <div><h4>{tagged[group.id]?.name||'คนที่ '+(groups.findIndex(g=>g.id===group.id)+1)}</h4><p>{n(group.photos.length)} รูป · แตะรูปที่ไม่ใช่คนนี้เพื่อเอาออก</p></div>
+    <div><h4>{taggedName(group.id)||'คนที่ '+(groups.findIndex(g=>g.id===group.id)+1)}</h4><p>{n(group.photos.length)} รูป · แตะรูปที่ไม่ใช่คนนี้เพื่อเอาออก</p></div>
    </div>
    {group.photos.some(photo=>photo.box)&&<div className="fga-fg-view" role="group" aria-label="มุมมองรูป">
     <button type="button" aria-pressed={!whole} onClick={()=>setWhole(false)}>เฉพาะใบหน้า</button>

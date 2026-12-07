@@ -87,6 +87,8 @@ const studio=await readFile('app/football-gallery/admin/face-groups.jsx','utf8')
 assert.match(studio,/onClick=\{\(\)=>runServer\(server\)\}>ทำต่อ</,'an unfinished run resumes instead of starting over');
 assert.match(studio,/confirm\('จัดกลุ่มใหม่ทั้งหมด\?/,'starting over asks first');
 assert.match(studio,/disabled=\{busy\|\|!basis\|\|!server\.photos\}/,'grouping starts only after the consent box is ticked');
+assert.match(studio,/const next=\{\.\.\.tagged,\[group\.id\]:\{player,count\}\}/,'the device remembers tagged groups by player id only, never names');
+assert.match(route,/groupedAt:s\?\.grouped_at/,'remembered tags expire when the album is grouped again');
 for(const file of ['app/football-gallery/[slug]/event-client.jsx','app/api/football-gallery/events/[slug]/route.js'])assert.doesNotMatch(await readFile(file,'utf8'),/fg_faces|face-groups/,'parents never see face data: '+file);
 assert.match(await readFile('app/api/football-gallery/admin/retention-data-inventory/route.js','utf8'),/FROM fg_faces/);
 const policy=(await readFile('app/football-gallery/privacy/page.jsx','utf8')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');

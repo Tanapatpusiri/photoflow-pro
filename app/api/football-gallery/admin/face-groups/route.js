@@ -31,7 +31,7 @@ async function readStatus(q,eventId){
  ]);
  const s=scan.rows[0],c=counts.rows[0],confirmed=!!s?.basis_confirmed_at;
  const regroup=!!s&&(s.dirty||moved.rows[0].moved);
- return {engine:true,confirmed,...c,groups:s?.groups||0,grouped:!!s?.grouped_at,error:s?.error||null,
+ return {engine:true,confirmed,...c,groups:s?.groups||0,grouped:!!s?.grouped_at,groupedAt:s?.grouped_at||null,error:s?.error||null,
   needsWork:confirmed&&(c.pending>0||regroup)};
 }
 
