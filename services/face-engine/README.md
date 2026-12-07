@@ -23,8 +23,23 @@ checks every group before tagging a player. Parents never see face data.
 Do not swap in InsightFace packs (RetinaFace/SCRFD/ArcFace, buffalo_l): their pretrained models
 are for non-commercial research only.
 
-Thresholds (`engine.py` quality rules, `lib/football-gallery-face-groups.js` grouping) are first
-guesses on the SFace scale and must be tuned on a real album before relying on them.
+## Tuning on a real album (7 Dec 2026)
+
+150 photos of a published album, 688 faces found at 2048 px (244 with the same detector on the
+640 px THUMB). Each grouping was judged by a second model; "mixed" = faces the judge sees as a
+different child from the rest of their group (mean similarity < 0.2).
+
+| Embedding | linkSim | Groups | Photos in groups | Pairs judged different | Groups with a mixed face |
+|---|---|---|---|---|---|
+| SFace | 0.40 | 47 | 138 | 8.2% | 8 |
+| SFace | 0.50 | 51 | 126 | 1.8% | 4 |
+| **SFace** | **0.55** (default) | 47 | 120 | 0.7% | 0 |
+| AuraFace v1 | 0.40 | 41 | 130 | 1.2% | 0 |
+
+SFace at 0.55 is used: no mixed groups, no new infrastructure. AuraFace (Apache 2.0, 261 MB) groups
+more photos into fewer groups at the same purity, but its model would not fit the 500 MB Python
+Function bundle together with the current dependencies; consider it if admins find too many
+split groups. Thresholds may need retuning for very different albums (lighting, age group).
 
 ## Test
 

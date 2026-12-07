@@ -4,13 +4,13 @@ import {readFile} from 'node:fs/promises';
 // Server-side face grouping: clustering rules (lib) and the privacy/retention wiring around it.
 const {groupFaces,decodeEmbedding,FACE_SETTINGS}=await import('data:text/javascript;base64,'+Buffer.from(await readFile('lib/football-gallery-face-groups.js','utf8')).toString('base64'));
 
-// Deterministic synthetic embeddings: same person ~0.6 cosine, different people ~0.
+// Deterministic synthetic embeddings: same person ~0.7 cosine (above linkSim 0.55), different people ~0.
 let seed=7;
 const rand=()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296};
 const gauss=()=>Math.sqrt(-2*Math.log(rand()||1e-12))*Math.cos(2*Math.PI*rand());
 const unit=v=>{const n=Math.hypot(...v);return Float32Array.from(v,x=>x/n)};
 const noisy=(c,sigma)=>unit(Array.from(c,x=>x+sigma*gauss()/Math.sqrt(128)));
-function people(count,perPerson,sigma=0.82){
+function people(count,perPerson,sigma=0.65){
  const centers=Array.from({length:count},()=>unit(Array.from({length:128},gauss)));
  const faces=[],truth=[];
  centers.forEach((c,p)=>{for(let k=0;k<perPerson;k++){faces.push({photo:`p${p}-${k}`,core:true,sizePx:60,embedding:noisy(c,sigma)});truth.push(p)}});
@@ -58,6 +58,7 @@ const partition=(faces,r)=>r.groups.map(g=>g.faces.map(i=>faces[i].photo).sort()
  assert.throws(()=>decodeEmbedding(Buffer.alloc(10)),/BAD_EMBEDDING/);
  assert.throws(()=>groupFaces(people(2,3).faces,{maxCoreFaces:5}),/TOO_MANY_FACES/);
  assert.equal(FACE_SETTINGS.minPhotos,2);
+ assert.equal(FACE_SETTINGS.linkSim,0.55,"tuned on a real album: precision over recall");
 }
 {
  const {faces,truth}=people(150,20);
