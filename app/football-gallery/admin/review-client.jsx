@@ -198,7 +198,7 @@ export default function ReviewClient({faceGroupingRequest=0,onFaceGroupingStart,
   {info&&<div className="fga-message fga-ok" role="status">{info}</div>}
   {show('review')&&<>
   <h2>จัดการรูปและแท็กนักฟุตบอล</h2><p>รูปที่อัปโหลดครบพร้อมให้แท็กได้เลย เลือกหลายรูปแล้วแท็กเด็กคนเดียวพร้อมกันได้ ส่วนการเปิดรูปให้ผู้ชมเห็นยังควบคุมแยกจากหน้าเผยแพร่</p>
-   {['draft','published'].includes(event.status)&&<FaceGroups key={event.id} eventId={event.id} players={players} autoStart={faceGroupingRequest} onStarted={onFaceGroupingStart} onTagged={async()=>{await load(1);await loadSide()}}/>}
+   {['draft','published'].includes(event.status)&&<FaceGroups key={event.id} eventId={event.id} players={players} autoStart={faceGroupingRequest} onStarted={onFaceGroupingStart} onTagged={async()=>{await load(1);await loadSide();await onPlayersChanged?.()}}/>}
    {active?<div className="fga-review-detail">
     {event.status==='draft'&&matchdayTargets.length>0&&active.files.length>0&&active.files.every(f=>f.storage==='s3'&&f.verifiedBytes&&!f.pending)&&['review','published'].includes(active.status)&&<MatchdayMove targets={matchdayTargets} from={event.id} mediaId={active.id} onMoved={()=>{setActive(null);load();onUpdated?.()}}/>}
     <div className="fga-detail-nav"><button className="fga-link" onClick={()=>setActive(null)}>‹ กลับรายการ</button><span>{activeIndex+1} / {items.length}</span><button type="button" className="fga-chip" onClick={()=>navigatePhoto(-1)} disabled={busy||activeIndex<=0} aria-label="รูปก่อนหน้า">‹ ก่อนหน้า</button><button type="button" className="fga-chip" onClick={()=>navigatePhoto(1)} disabled={busy||loading||(activeIndex>=items.length-1&&!hasMore)} aria-label="รูปถัดไป">ถัดไป ›</button></div>

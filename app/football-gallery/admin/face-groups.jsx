@@ -25,7 +25,8 @@ function facePortrait(image,box){
 // rescan. Without the engine (FG_FACE_ENGINE_URL not bound) the older in-browser scan is used.
 const n=value=>Number(value||0).toLocaleString('th-TH');
 const SECONDS_PER_PHOTO=2.6;
-const FEW_PHOTOS=3;
+// The biggest groups first (mostly the team); the rest open in steps, smallest last.
+const INITIAL_GROUPS=12,MORE_GROUPS=24;
 const minutes=seconds=>seconds<60?'ไม่ถึง 1 นาที':'ประมาณ '+n(Math.ceil(seconds/60))+' นาที';
 const processed=s=>s.done+s.failed+s.skipped;
 // Which groups were tagged is remembered on this device (player id and photo count only, no names)
@@ -37,10 +38,17 @@ function recall(eventId,groupedAt){
 function remember(eventId,groupedAt,tagged){
  try{if(groupedAt)localStorage.setItem(memoryKey(eventId),JSON.stringify({groupedAt,tagged}));else localStorage.removeItem(memoryKey(eventId))}catch{}
 }
-const serverGroups=people=>(people||[]).map(p=>({id:p.person,portrait:null,cover:p.cover,photos:p.photos}));
+const serverGroups=people=>(people||[]).map(p=>({id:p.person,portrait:null,cover:p.cover,photos:p.photos,similar:p.similar||[]}));
+// added: photos that gained the tag now (the rest of the group already had it).
+function tagMessage(name,count,added){
+ if(added===count)return 'แท็ก '+name+' '+n(count)+' รูปแล้ว';
+ if(!added)return 'ทั้ง '+n(count)+' รูปมีแท็ก '+name+' อยู่แล้ว';
+ return 'แท็ก '+name+' เพิ่ม '+n(added)+' รูป (อีก '+n(count-added)+' รูปมีแท็กอยู่แล้ว)';
+}
 
 const Icon={
  back:<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+ forward:<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>,
  check:<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>,
  face:<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6"/><circle cx="9.2" cy="10.5" r="1" fill="currentColor"/><circle cx="14.8" cy="10.5" r="1" fill="currentColor"/><path d="M9 14.6c1.6 1.4 4.4 1.4 6 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>,
  group:<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.6"/><circle cx="16.5" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6M14.6 15.2c2.6-.5 4.9.9 5.9 3.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>,
@@ -59,7 +67,7 @@ function PhotoTile({photo,out,whole,disabled,onToggle}){
     :<span className="fga-fg-nophoto">ไม่มีภาพตัวอย่าง</span>}
    {whole&&photo.box&&photo.thumb&&<i className="fga-fg-ring" style={{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'}}/>}
   </span>
-  <span className="fga-fg-mark">{out?'ไม่ใช่':<>{Icon.check}ใช่</>}</span>
+  {out&&<span className="fga-fg-mark">ไม่ใช่</span>}
  </button>;
 }
 
@@ -67,7 +75,10 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  const [groups,setGroups]=useState([]),[group,setGroup]=useState(null),[excluded,setExcluded]=useState(new Set()),[player,setPlayer]=useState('');
  const [status,setStatus]=useState(''),[error,setError]=useState(''),[scanning,setScanning]=useState(false),[saving,setSaving]=useState(false);
  const [server,setServer]=useState(null),[basis,setBasis]=useState(false);
- const [eta,setEta]=useState(null),[whole,setWhole]=useState(false),[tagged,setTagged]=useState({}),[showFew,setShowFew]=useState(false);
+ const [eta,setEta]=useState(null),[whole,setWhole]=useState(false),[tagged,setTagged]=useState({}),[limit,setLimit]=useState(INITIAL_GROUPS);
+ // undo: the last tag (photos it added, the group's earlier tag); awake: the screen is kept on
+ // during grouping; suggested: a name the admin can apply in one tap.
+ const [undo,setUndo]=useState(null),[awake,setAwake]=useState(false),[suggested,setSuggested]=useState(null);
  const run=useRef(null);
  const processedRequest=useRef(0);
  const pendingStart=useRef(false);
@@ -78,7 +89,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  useEffect(()=>()=>run.current?.abort(),[]);
  useEffect(()=>{
   let live=true;
-  setServer(null);setTagged({});setShowFew(false);
+  setServer(null);setTagged({});setLimit(INITIAL_GROUPS);setUndo(null);
   const browserMode=()=>{setServer(false);if(pendingStart.current){pendingStart.current=false;scan()}};
   read('/face-groups?'+new URLSearchParams({event:eventId})).then(r=>r.json()).then(d=>{
    if(!live)return;
@@ -96,6 +107,24 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   else if(server){if(server.confirmed)runServer(server)}
   else scan();
  },[autoStart]);
+ // Keeps the screen on while this page is grouping, so a locked phone does not stop the run
+ // (Screen Wake Lock: Safari iOS 18.4+, Chrome). Released when the page is hidden; taken again on return.
+ useEffect(()=>{
+  if(!scanning||typeof navigator==='undefined'||!navigator.wakeLock)return;
+  let lock=null,stopped=false;
+  const acquire=async()=>{
+   if(stopped||document.visibilityState!=='visible'||(lock&&!lock.released))return;
+   try{
+    const next=await navigator.wakeLock.request('screen');
+    if(stopped){next.release().catch(()=>{});return}
+    lock=next;setAwake(true);
+    next.addEventListener('release',()=>{if(lock===next)setAwake(false)});
+   }catch{setAwake(false)}
+  };
+  acquire();
+  document.addEventListener('visibilitychange',acquire);
+  return ()=>{stopped=true;document.removeEventListener('visibilitychange',acquire);lock?.release().catch(()=>{});setAwake(false)};
+ },[scanning]);
  // Portraits for saved groups: cropped in the browser from the admin THUMB with the stored face box.
  useEffect(()=>{
   const todo=groups.filter(g=>!g.portrait&&g.cover&&!triedPortraits.current.has(g.cover.media+':'+g.cover.box));
@@ -132,11 +161,11 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   pendingStart.current=false;
   const controller=new AbortController(),signal=controller.signal;
   run.current=controller;pace.current=null;
-  setScanning(true);setError('');setGroup(null);setStatus('');
+  setScanning(true);setError('');setGroup(null);setStatus('');setUndo(null);
   try{
    let s=current;
    if(!s.confirmed)s=await post({action:'confirm',confirmed:true},signal);
-   if(restart){setGroups([]);setTagged({});s=await post({action:'restart'},signal)}
+   if(restart){setGroups([]);setTagged({});setLimit(INITIAL_GROUPS);s=await post({action:'restart'},signal)}
    setServer(s);trackPace(s);
    while(s.needsWork){
     signal.throwIfAborted();
@@ -164,7 +193,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   saveLock.current=true;setSaving(true);setError('');
   try{
    await post({action:'purge'});
-   setGroups([]);setGroup(null);setBasis(false);setTagged({});remember(eventId,null);
+   setGroups([]);setGroup(null);setBasis(false);setTagged({});setUndo(null);setLimit(INITIAL_GROUPS);remember(eventId,null);
    const d=await (await read('/face-groups?'+new URLSearchParams({event:eventId}))).json();
    setServer(d.engine?d:false);setStatus('ลบข้อมูลใบหน้าของอัลบั้มนี้แล้ว');
   }catch(err){setError(err.message)}
@@ -175,7 +204,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   if(run.current||saveLock.current)return;
   const controller=new AbortController(),signal=controller.signal;
   run.current=controller;
-  setScanning(true);setError('');setGroup(null);setGroups([]);setTagged({});setStatus('กำลังเตรียมระบบจัดกลุ่มใบหน้า…');
+  setScanning(true);setError('');setGroup(null);setGroups([]);setTagged({});setUndo(null);setLimit(INITIAL_GROUPS);setStatus('กำลังเตรียมระบบจัดกลุ่มใบหน้า…');
   let checked=0,failed=0;
   const working=[];
   try{
@@ -217,35 +246,70 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
    }
   }
  }
- function openGroup(next){
-  setGroup(next);setExcluded(new Set());setPlayer(tagged[next.id]?.player||'');setError('');
+ // Next group to look at after this one: the following untagged group, wrapping to the start.
+ function nextGroup(id,marks){
+  const i=groups.findIndex(g=>g.id===id);
+  return groups.find((g,k)=>k>i&&!marks[g.id])||groups.find((g,k)=>k<i&&!marks[g.id])||null;
+ }
+ // Groups that look like this one (best first), as offered by the server.
+ const alikeOf=g=>(g?.similar||[]).map(id=>groups.find(x=>x.id===id)).filter(Boolean);
+ function openGroup(next,{suggest=null,preset}={}){
+  setGroup(next);setExcluded(new Set());setPlayer(preset??tagged[next.id]?.player??'');setError('');setSuggested(suggest);
+  const index=groups.findIndex(g=>g.id===next.id);
+  if(index>=limit)setLimit(index+1);
   requestAnimationFrame(()=>top.current?.scrollIntoView({block:'start',behavior:'smooth'}));
  }
  function closeGroup(){
-  const id=group?.id;setGroup(null);
+  const id=group?.id;setGroup(null);setSuggested(null);
   requestAnimationFrame(()=>document.getElementById('fga-fg-person-'+id)?.focus({preventScroll:false}));
  }
  function toggle(id){
   setExcluded(previous=>{const next=new Set(previous);if(next.has(id))next.delete(id);else next.add(id);return next});
  }
+ // Tags the group, then goes straight on: to a group that looks like the same child if the server
+ // found one (the name is offered, not filled in), otherwise to the next untagged group.
  async function apply(){
   if(saveLock.current||!group||!player)return;
   const ids=group.photos.filter(photo=>!excluded.has(photo.id)).map(photo=>photo.id);
   if(!ids.length)return;
   saveLock.current=true;setSaving(true);setError('');
-  let count=0;
+  const name=players.find(p=>p.id===player)?.name||'',previous=tagged[group.id];
+  let count=0,known=true;const added=[];
   try{
    for(let index=0;index<ids.length;index+=500){
     const mediaIds=ids.slice(index,index+500);
-    await read('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'tag-many',eventId,playerId:player,mediaIds})});
+    const r=await (await read('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'tag-many',eventId,playerId:player,mediaIds})})).json();
     count+=mediaIds.length;
+    if(Array.isArray(r.added))added.push(...r.added);else known=false;
    }
-   const name=players.find(p=>p.id===player)?.name||'';
    const next={...tagged,[group.id]:{player,count}};
    setTagged(next);if(server)remember(eventId,server.groupedAt,next);
-   setStatus('แท็ก '+name+' ใน '+n(count)+' รูปแล้ว');closeGroup();
+   setUndo(known?{group:group.id,player,name,added,previous}:null);
+   const alike=alikeOf(group).find(g=>!next[g.id]),upcoming=alike||nextGroup(group.id,next);
+   setStatus(tagMessage(name,count,known?added.length:count)+(alike?' · ต่อด้วยกลุ่มที่หน้าคล้าย '+name:upcoming?' · ต่อด้วยคนถัดไป':''));
+   if(upcoming)openGroup(upcoming,{suggest:alike?player:null,preset:''});else closeGroup();
    await onTagged?.();
-  }catch(err){setError(err.message+(count?' · บันทึกแล้ว '+n(count)+' รูป':''))}
+  }catch(err){
+   setError(err.message+(count?' · บันทึกแล้ว '+n(count)+' รูป':''));
+   if(known&&added.length){setUndo({group:group.id,player,name,added,previous});setStatus('แท็ก '+name+' ได้บางส่วน '+n(added.length)+' รูป')}
+  }
+  finally{saveLock.current=false;setSaving(false)}
+ }
+ // Takes back exactly the tags the last action added, restores the group's earlier tag and reopens it.
+ async function undoTag(){
+  if(saveLock.current||!undo)return;
+  saveLock.current=true;setSaving(true);setError('');
+  try{
+   for(let index=0;index<undo.added.length;index+=500)
+    await read('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'untag-many',eventId,playerId:undo.player,mediaIds:undo.added.slice(index,index+500)})});
+   const next={...tagged};
+   if(undo.previous)next[undo.group]=undo.previous;else delete next[undo.group];
+   setTagged(next);if(server)remember(eventId,server.groupedAt,next);
+   setUndo(null);setStatus('เลิกแท็ก '+undo.name+' แล้ว ตรวจกลุ่มนี้ใหม่ได้เลย');
+   const back=groups.find(g=>g.id===undo.group);
+   if(back)openGroup(back,{preset:undo.previous?.player||''});
+   await onTagged?.();
+  }catch(err){setError(err.message)}
   finally{saveLock.current=false;setSaving(false)}
  }
 
@@ -256,13 +320,21 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  const percent=server&&server.photos?Math.min(100,Math.round(done/server.photos*100)):0;
  const taggedCount=Object.keys(tagged).length;
  const taggedName=id=>tagged[id]&&(players.find(p=>p.id===tagged[id].player)?.name||'แท็กแล้ว');
- // Groups are ordered by photo count. Small ones (mostly other teams' players or a second group of
- // a child already above) fold away so the team fits on a phone screen.
+ const label=g=>taggedName(g.id)||'คนที่ '+(groups.findIndex(x=>x.id===g.id)+1);
+ // Groups are ordered by photo count; the first ones (mostly the team) show first, tagged ones always.
  const ranked=groups.map((item,index)=>({item,index}));
- const many=ranked.filter(({item})=>item.photos.length>=FEW_PHOTOS||tagged[item.id]);
- const few=many.length?ranked.filter(({item})=>item.photos.length<FEW_PHOTOS&&!tagged[item.id]):[];
- const shown=showFew||!many.length?ranked:many;
+ const shown=ranked.filter(({item,index})=>index<limit||tagged[item.id]);
+ const rest=ranked.filter(({item,index})=>!(index<limit||tagged[item.id])),more=rest.slice(0,MORE_GROUPS);
  const keep=group?group.photos.length-excluded.size:0;
+ // Which children of the album already have tagged photos (from the album's player list).
+ const roster=players.length&&players.every(p=>Number.isFinite(Number(p.photos)))?players.filter(p=>!(Number(p.photos)>0)):null;
+ const alike=group?alikeOf(group):[];
+ const upcoming=group?nextGroup(group.id,tagged):null;
+ // A name to offer: from the group just tagged, or from a tagged group that looks like this one.
+ const offer=group&&(suggested||alike.map(g=>tagged[g.id]?.player).find(Boolean));
+ const offerName=offer&&players.find(p=>p.id===offer)?.name;
+ const notice=status&&<div className="fga-fg-note" role="status"><p>{status}</p>
+  {undo&&<button className="fga-fg-undo" type="button" disabled={busy} onClick={undoTag}>เลิกทำ</button>}</div>;
 
  return <section className="fga-face-groups" aria-label="จัดกลุ่มใบหน้า" ref={top}>
   {!group&&<header className="fga-fg-head">
@@ -289,7 +361,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
    <div className="fga-progress" role="progressbar" aria-label="ความคืบหน้าการจัดกลุ่มใบหน้า" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{width:percent+'%'}}/></div>
    <p className="fga-fg-muted" role="status">ตรวจแล้ว {n(done)} จาก {n(server.photos)} รูป · พบ {n(server.faces)} ใบหน้า{scanning&&eta?' · เหลือ'+minutes(eta):''}</p>
    {scanning?<>
-    <p className="fga-fg-hint">เปิดหน้านี้ไว้จนเสร็จ ถ้าออกจากหน้านี้ ระบบจะทำต่อจากเดิมเมื่อกลับมา</p>
+    <p className="fga-fg-hint">{awake?'หน้าจอจะเปิดค้างไว้จนเสร็จ':'เปิดหน้านี้ไว้จนเสร็จ'} ถ้าออกจากหน้านี้ ระบบจะทำต่อจากเดิมเมื่อกลับมา</p>
     <button className="fga-chip" type="button" onClick={()=>run.current?.abort()}>หยุดไว้ก่อน</button>
    </>:<button className="fga-primary fga-fg-cta" type="button" disabled={busy} onClick={()=>runServer(server)}>ทำต่อ</button>}
   </div>}
@@ -300,15 +372,20 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
    {scanning&&<div className="fga-progress is-busy" aria-hidden="true"><i/></div>}
   </div>}
 
-  {status&&!group&&<p className="fga-fg-note" role="status">{status}</p>}
+  {!group&&notice}
   {error&&<p className="fga-message" role="alert">{error}</p>}
 
   {!group&&!scanning&&groups.length>0&&<>
    <div className="fga-fg-summary">
     <strong>พบ {n(groups.length)} คน</strong>
     {server&&<span>จาก {n(done)} รูป{server.failed?' · ตรวจไม่ได้ '+n(server.failed)+' รูป':''}</span>}
-    {taggedCount>0&&<span className="fga-fg-done">{Icon.check}แท็กแล้ว {n(taggedCount)} คน</span>}
+    {taggedCount>0&&<span className="fga-fg-done">{Icon.check}แท็กแล้ว {n(taggedCount)} กลุ่ม</span>}
    </div>
+   {roster&&<div className="fga-fg-roster">
+    <div className="fga-fg-run-head"><strong>นักเตะที่มีรูปแล้ว {n(players.length-roster.length)} จาก {n(players.length)} คน</strong></div>
+    <div className="fga-progress" aria-hidden="true"><i style={{width:Math.round((players.length-roster.length)/players.length*100)+'%'}}/></div>
+    <p className="fga-fg-muted">{roster.length?'ยังไม่มีรูป: '+roster.slice(0,4).map(p=>p.name).join(' · ')+(roster.length>4?' และอีก '+n(roster.length-4)+' คน':''):'นักเตะทุกคนมีรูปที่แท็กแล้ว'}</p>
+   </div>}
    <p className="fga-fg-muted">แตะที่รูปหน้าเพื่อตรวจรูปและใส่ชื่อนักเตะ</p>
    <ul className="fga-fg-people">{shown.map(({item,index})=><li key={item.id}>
     <button id={'fga-fg-person-'+item.id} type="button" className={tagged[item.id]?'is-tagged':''} onClick={()=>openGroup(item)}>
@@ -320,7 +397,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
      <span className="fga-fg-count">{n(item.photos.length)} รูป</span>
     </button>
    </li>)}</ul>
-   {few.length>0&&!showFew&&<button className="fga-fg-few" type="button" onClick={()=>setShowFew(true)}>แสดงอีก {n(few.length)} คนที่พบ {FEW_PHOTOS-1} รูป<span>มักเป็นคนนอกทีม หรือคนเดียวกับกลุ่มด้านบน</span></button>}
+   {more.length>0&&<button className="fga-fg-few" type="button" onClick={()=>setLimit(more[more.length-1].index+1)}>แสดงอีก {n(more.length)} คน<span>ยังเหลือ {n(rest.length)} คน · กลุ่มท้าย ๆ รูปน้อย มักเป็นคนนอกทีม หรือคนเดียวกับกลุ่มด้านบน</span></button>}
   </>}
 
   {server&&server.confirmed&&!scanning&&!group&&<details className="fga-fg-more">
@@ -333,11 +410,26 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   </details>}
 
   {group&&<div className="fga-fg-detail">
-   <button className="fga-fg-back" type="button" disabled={saving} onClick={closeGroup}>{Icon.back}ทุกคน</button>
+   <div className="fga-fg-nav">
+    <button className="fga-fg-back" type="button" disabled={saving} onClick={closeGroup}>{Icon.back}ทุกคน</button>
+    {upcoming&&<button className="fga-fg-back fga-fg-next" type="button" disabled={saving} onClick={()=>openGroup(upcoming)}>คนถัดไป{Icon.forward}</button>}
+   </div>
+   {notice}
    <div className="fga-fg-person">
     <span className="fga-fg-avatar">{group.portrait?<img src={group.portrait} alt=""/>:<span className="fga-fg-avatar-empty">{Icon.face}</span>}</span>
-    <div><h4>{taggedName(group.id)||'คนที่ '+(groups.findIndex(g=>g.id===group.id)+1)}</h4><p>{n(group.photos.length)} รูป · แตะรูปที่ไม่ใช่คนนี้เพื่อเอาออก</p></div>
+    <div><h4>{label(group)}</h4><p>{n(group.photos.length)} รูป · แตะรูปที่ไม่ใช่คนนี้เพื่อเอาออก</p></div>
    </div>
+   {offerName&&offer!==player&&<div className="fga-fg-offer">
+    <p>หน้าคล้าย <strong>{offerName}</strong> · ตรวจรูปก่อนแท็ก</p>
+    <button type="button" disabled={saving} onClick={()=>setPlayer(offer)}>ใช้ชื่อนี้</button>
+   </div>}
+   {alike.length>0&&<div className="fga-fg-alike">
+    <p>หน้าคล้ายกลุ่มนี้</p>
+    <ul>{alike.map(g=><li key={g.id}><button type="button" disabled={saving} onClick={()=>openGroup(g,{suggest:tagged[group.id]?.player||null})}>
+     <span className="fga-fg-avatar">{g.portrait?<img src={g.portrait} alt=""/>:<span className="fga-fg-avatar-empty">{Icon.face}</span>}{tagged[g.id]&&<span className="fga-fg-badge">{Icon.check}</span>}</span>
+     <span><strong>{label(g)}</strong>{n(g.photos.length)} รูป</span>
+    </button></li>)}</ul>
+   </div>}
    {group.photos.some(photo=>photo.box)&&<div className="fga-fg-view" role="group" aria-label="มุมมองรูป">
     <button type="button" aria-pressed={!whole} onClick={()=>setWhole(false)}>เฉพาะใบหน้า</button>
     <button type="button" aria-pressed={whole} onClick={()=>setWhole(true)}>ทั้งรูป</button>

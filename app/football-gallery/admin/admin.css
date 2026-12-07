@@ -251,7 +251,10 @@
 .fga-fg-icon svg{width:22px;height:22px}
 .fga-face-groups .fga-fg-muted{font-size:13px;line-height:1.5;color:#75757d}
 .fga-face-groups .fga-fg-hint{font-size:12px;line-height:1.5;color:#8a8a90}
-.fga-face-groups .fga-fg-note{padding:10px 12px;border-radius:12px;background:#f2f8f3;color:#2f6b3c;font-size:13px;line-height:1.45}
+.fga-face-groups .fga-fg-note{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#f2f8f3;color:#2f6b3c;font-size:13px;line-height:1.45}
+.fga-face-groups .fga-fg-note p{flex:1;min-width:0;margin:0;color:inherit;font-size:inherit;line-height:inherit}
+.fga-fg-undo{flex:none;min-height:36px;padding:0 14px;border:0;border-radius:999px;background:#fff;color:#2f6b3c;font:inherit;font-weight:650;cursor:pointer;box-shadow:0 1px 3px #0000001a}
+.fga-fg-roster{display:grid;gap:7px;padding:12px 14px;border-radius:16px;background:#f7f7f8}
 .fga-fg-start{display:grid;gap:12px}
 .fga-fg-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .fga-fg-steps li{display:flex;align-items:center;gap:10px;font-size:14px;color:#303033}
@@ -293,6 +296,21 @@
 .fga-fg-detail{display:grid;gap:12px;min-width:0}
 .fga-fg-back{justify-self:start;display:inline-flex;align-items:center;gap:2px;min-height:36px;padding:0 12px 0 6px;border:0;border-radius:999px;background:#f2f2f3;color:#303033;font-size:14px;cursor:pointer}
 .fga-fg-back svg{width:18px;height:18px}
+.fga-fg-nav{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fga-fg-back.fga-fg-next{padding:0 6px 0 12px}
+.fga-fg-offer{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#f4f6fb}
+.fga-face-groups .fga-fg-offer p{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.45;color:#3a4256}
+.fga-fg-offer button{flex:none;min-height:36px;padding:0 14px;border:0;border-radius:999px;background:#303033;color:#fff;font:inherit;font-size:13px;font-weight:650;cursor:pointer}
+.fga-fg-alike{display:grid;gap:6px;min-width:0}
+.fga-face-groups .fga-fg-alike p{font-size:12px;font-weight:600;color:#55555b}
+.fga-fg-alike ul{display:flex;gap:8px;margin:0;padding:0 0 2px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.fga-fg-alike li{flex:none}
+.fga-fg-alike button{display:flex;align-items:center;gap:8px;min-height:48px;padding:5px 12px 5px 5px;border:0;border-radius:999px;background:#f4f4f5;color:#202024;font:inherit;text-align:left;cursor:pointer}
+.fga-fg-alike .fga-fg-avatar{width:38px;height:38px;box-shadow:none}
+.fga-fg-alike .fga-fg-badge{width:17px;height:17px;border-width:1.5px}
+.fga-fg-alike .fga-fg-badge svg{width:10px;height:10px}
+.fga-fg-alike button>span:last-child{display:grid;font-size:11px;color:#75757d;white-space:nowrap}
+.fga-fg-alike strong{font-size:13px;color:#202024}
 .fga-fg-person{display:flex;align-items:center;gap:12px;min-width:0}
 .fga-fg-person .fga-fg-avatar{flex:none;width:52px;height:52px}
 .fga-fg-person h4{font-size:17px}
@@ -309,14 +327,14 @@
 .fga-fg-frame.is-whole img{position:static;width:100%;transform:none}
 .fga-fg-ring{position:absolute;min-width:12px;min-height:12px;border-radius:40%;box-shadow:0 0 0 2px #fff,0 0 0 4px #303033;pointer-events:none}
 .fga-fg-nophoto{display:grid;place-items:center;height:100%;padding:8px;font-size:12px;color:#888;text-align:center}
-.fga-fg-mark{position:absolute;left:6px;bottom:6px;display:inline-flex;align-items:center;gap:2px;padding:3px 9px 3px 6px;border-radius:999px;background:#fffffff2;color:#2f6b3c;font-size:12px;font-weight:600;box-shadow:0 1px 3px #0000001f}
-.fga-fg-mark svg{width:14px;height:14px}
+.fga-fg-mark{position:absolute;left:6px;bottom:6px;display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:#fffffff2;color:#9a3a2c;font-size:12px;font-weight:600;box-shadow:0 1px 3px #0000001f}
 .fga-fg-photo.is-out .fga-fg-frame{opacity:.35;filter:grayscale(1)}
-.fga-fg-photo.is-out .fga-fg-mark{padding-left:9px;color:#9a3a2c}
 .fga-fg-bar{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;margin:4px -16px -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #ececef;border-radius:0 0 20px 20px;background:#fffffff0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .fga-face-groups .fga-fg-bar label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:600;color:#55555b}
 .fga-fg-bar .fga-primary{min-height:44px;white-space:nowrap}
 .fga-fg-bar .fga-fg-muted{align-self:center}
+/* Phones: the card bleeds into its parent card's padding (one frame less), so photos get wider. */
+@media(max-width:560px){.fga-face-groups{margin-inline:-12px;padding:14px 12px;border-radius:18px}.fga-fg-bar{margin:4px -12px -14px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));border-radius:0 0 18px 18px}}
 @media(max-width:360px){.fga-fg-bar{grid-template-columns:minmax(0,1fr)}.fga-fg-bar .fga-primary{width:100%}.fga-fg-avatar{width:60px;height:60px}}
 /* Drive alert at the top of Studio (DriveAlert in storage-client.jsx) */
 .fga-drive-alert{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
