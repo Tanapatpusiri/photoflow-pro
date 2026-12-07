@@ -41,7 +41,7 @@ export async function POST(request){
    if(!m.rowCount)throw new ReviewError('MEDIA_NOT_FOUND',404);
    return m.rows[0];
   };
-  let detail=null,resource=id||null;
+  let detail=null,resource=id||null,added=null;
   if(action==='hide'){
    await media(true);
    await client.query("UPDATE fg_media SET status='hidden',publish_allowed=false WHERE id=$1 AND event_id=$2",[id,eventId]);
@@ -80,13 +80,26 @@ export async function POST(request){
    if(forbidden.rowCount)throw new ReviewError('PLAYER_CONSENT_REVOKED');
    const selected=await client.query('SELECT id FROM fg_media WHERE event_id=$1 AND kind=$2 AND status<>$3 AND id=ANY($4::uuid[]) FOR UPDATE',[eventId,'photo','hidden',ids]);
    if(selected.rowCount!==ids.length)throw new ReviewError('MEDIA_NOT_FOUND',404);
-   const inserted=await client.query(`INSERT INTO fg_media_players(media_id,player_id) SELECT unnest($1::uuid[]),$2 ON CONFLICT DO NOTHING`,[ids,d.playerId]);
+   const inserted=await client.query(`INSERT INTO fg_media_players(media_id,player_id) SELECT unnest($1::uuid[]),$2 ON CONFLICT DO NOTHING RETURNING media_id`,[ids,d.playerId]);
+   // The photos that gained this tag now, so Studio can report them and undo exactly these.
+   added=inserted.rows.map(r=>r.media_id);
    // Older approved photos remain approved when adding another child's tag.
    // New uploads become visible only after integrity checks and album publication.
    await client.query(`UPDATE fg_players p SET visible=true WHERE p.id=$1 AND p.event_id=$2
      AND EXISTS(SELECT 1 FROM fg_media_players mp JOIN fg_media m ON m.id=mp.media_id
        WHERE mp.player_id=p.id AND m.event_id=$2 AND m.status='published' AND m.publish_allowed=true AND m.metadata_reviewed=true)`,[d.playerId,eventId]);
    detail={mediaCount:ids.length,newTags:inserted.rowCount};
+   resource=d.playerId;
+  }else if(action==='untag-many'){
+   // Undo of a face-group tag: removes one child's tag from the given photos only (the photos
+   // tag-many reported as newly tagged). Other children's tags, publication and visibility stay.
+   const ids=Array.isArray(d.mediaIds)?[...new Set(d.mediaIds)]:[];
+   if(!isUuid(d.playerId)||ids.length<1||ids.length>500||ids.some(x=>!isUuid(x)))throw new ReviewError('INVALID_INPUT',400);
+   const p=await client.query('SELECT id FROM fg_players WHERE event_id=$1 AND id=$2',[eventId,d.playerId]);
+   if(!p.rowCount)throw new ReviewError('WRONG_EVENT_PLAYER');
+   const removed=await client.query(`DELETE FROM fg_media_players mp USING fg_media m
+     WHERE mp.media_id=m.id AND m.event_id=$1 AND mp.player_id=$2 AND mp.media_id=ANY($3::uuid[])`,[eventId,d.playerId,ids]);
+   detail={mediaCount:ids.length,removedTags:removed.rowCount};
    resource=d.playerId;
   }else if(action==='approve'){
    // Owner policy (2026-11-15): consent is confirmed once for the whole album when it is published,
@@ -189,7 +202,7 @@ export async function POST(request){
    await client.query(`UPDATE fg_events SET status='published',updated_at=NOW() WHERE id=$1`,[eventId]);
   }else throw new ReviewError('UNKNOWN_ACTION',400);
   await audit(client,{adminId:admin.id,eventId,action:'review.'+action,resourceId:resource,detail});
-  await client.query('COMMIT');return reply({ok:true,...(detail?.published!==undefined?{published:detail.published}:{})});
+  await client.query('COMMIT');return reply({ok:true,...(detail?.published!==undefined?{published:detail.published}:{}),...(added?{added}:{})});
  }catch(e){
   await client.query('ROLLBACK');
   if(e instanceof ReviewError)return reply({message:messages[e.message]||'ไม่สามารถบันทึกการตรวจ',code:e.message},e.status);
