@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
+import {oneTagField} from './tag-choices';
 import {addFaces,faceModel} from './face-model';
 
 const api='/api/football-gallery/admin';
@@ -71,7 +72,10 @@ function PhotoTile({photo,out,whole,disabled,onToggle}){
  </button>;
 }
 
-export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged}){
+// players: children in this album (for the roster); choices: who can be tagged (the whole registry).
+export default function FaceGroups({eventId,players,choices,autoStart,onStarted,onTagged}){
+ const options=choices||players;
+ const nameOf=id=>(options.find(p=>p.id===id)||players.find(p=>p.id===id))?.name;
  const [groups,setGroups]=useState([]),[group,setGroup]=useState(null),[excluded,setExcluded]=useState(new Set()),[player,setPlayer]=useState('');
  const [status,setStatus]=useState(''),[error,setError]=useState(''),[scanning,setScanning]=useState(false),[saving,setSaving]=useState(false);
  const [server,setServer]=useState(null),[basis,setBasis]=useState(false);
@@ -273,25 +277,27 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
   const ids=group.photos.filter(photo=>!excluded.has(photo.id)).map(photo=>photo.id);
   if(!ids.length)return;
   saveLock.current=true;setSaving(true);setError('');
-  const name=players.find(p=>p.id===player)?.name||'',previous=tagged[group.id];
-  let count=0,known=true;const added=[];
+  const name=nameOf(player)||'',previous=tagged[group.id];
+  // who: the child's id in this album. A registry child gets one with the first tag (r.tagged).
+  let count=0,known=true,who=player;const added=[];
   try{
    for(let index=0;index<ids.length;index+=500){
     const mediaIds=ids.slice(index,index+500);
-    const r=await (await read('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'tag-many',eventId,playerId:player,mediaIds})})).json();
+    const r=await (await read('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'tag-many',eventId,...oneTagField(who),mediaIds})})).json();
     count+=mediaIds.length;
+    if(r.tagged)who=r.tagged;
     if(Array.isArray(r.added))added.push(...r.added);else known=false;
    }
-   const next={...tagged,[group.id]:{player,count}};
+   const next={...tagged,[group.id]:{player:who,count}};
    setTagged(next);if(server)remember(eventId,server.groupedAt,next);
-   setUndo(known?{group:group.id,player,name,added,previous}:null);
+   setUndo(known?{group:group.id,player:who,name,added,previous}:null);
    const alike=alikeOf(group).find(g=>!next[g.id]),upcoming=alike||nextGroup(group.id,next);
    setStatus(tagMessage(name,count,known?added.length:count)+(alike?' · ต่อด้วยกลุ่มที่หน้าคล้าย '+name:upcoming?' · ต่อด้วยคนถัดไป':''));
-   if(upcoming)openGroup(upcoming,{suggest:alike?player:null,preset:''});else closeGroup();
+   if(upcoming)openGroup(upcoming,{suggest:alike?who:null,preset:''});else closeGroup();
    await onTagged?.();
   }catch(err){
    setError(err.message+(count?' · บันทึกแล้ว '+n(count)+' รูป':''));
-   if(known&&added.length){setUndo({group:group.id,player,name,added,previous});setStatus('แท็ก '+name+' ได้บางส่วน '+n(added.length)+' รูป')}
+   if(known&&added.length){setUndo({group:group.id,player:who,name,added,previous});setStatus('แท็ก '+name+' ได้บางส่วน '+n(added.length)+' รูป')}
   }
   finally{saveLock.current=false;setSaving(false)}
  }
@@ -319,7 +325,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  const done=server?processed(server):0;
  const percent=server&&server.photos?Math.min(100,Math.round(done/server.photos*100)):0;
  const taggedCount=Object.keys(tagged).length;
- const taggedName=id=>tagged[id]&&(players.find(p=>p.id===tagged[id].player)?.name||'แท็กแล้ว');
+ const taggedName=id=>tagged[id]&&(nameOf(tagged[id].player)||'แท็กแล้ว');
  const label=g=>taggedName(g.id)||'คนที่ '+(groups.findIndex(x=>x.id===g.id)+1);
  // Groups are ordered by photo count; the first ones (mostly the team) show first, tagged ones always.
  const ranked=groups.map((item,index)=>({item,index}));
@@ -332,7 +338,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
  const upcoming=group?nextGroup(group.id,tagged):null;
  // A name to offer: from the group just tagged, or from a tagged group that looks like this one.
  const offer=group&&(suggested||alike.map(g=>tagged[g.id]?.player).find(Boolean));
- const offerName=offer&&players.find(p=>p.id===offer)?.name;
+ const offerName=offer&&nameOf(offer);
  const notice=status&&<div className="fga-fg-note" role="status"><p>{status}</p>
   {undo&&<button className="fga-fg-undo" type="button" disabled={busy} onClick={undoTag}>เลิกทำ</button>}</div>;
 
@@ -381,7 +387,7 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
     {server&&<span>จาก {n(done)} รูป{server.failed?' · ตรวจไม่ได้ '+n(server.failed)+' รูป':''}</span>}
     {taggedCount>0&&<span className="fga-fg-done">{Icon.check}แท็กแล้ว {n(taggedCount)} กลุ่ม</span>}
    </div>
-   {roster&&<div className="fga-fg-roster">
+   {roster&&roster.length>0&&<div className="fga-fg-roster">
     <div className="fga-fg-run-head"><strong>นักเตะที่มีรูปแล้ว {n(players.length-roster.length)} จาก {n(players.length)} คน</strong></div>
     <div className="fga-progress" aria-hidden="true"><i style={{width:Math.round((players.length-roster.length)/players.length*100)+'%'}}/></div>
     <p className="fga-fg-muted">{roster.length?'ยังไม่มีรูป: '+roster.slice(0,4).map(p=>p.name).join(' · ')+(roster.length>4?' และอีก '+n(roster.length-4)+' คน':''):'นักเตะทุกคนมีรูปที่แท็กแล้ว'}</p>
@@ -436,9 +442,9 @@ export default function FaceGroups({eventId,players,autoStart,onStarted,onTagged
    </div>}
    <div className="fga-fg-photos">{group.photos.map(photo=><PhotoTile key={photo.id} photo={photo} out={excluded.has(photo.id)} whole={whole} disabled={saving} onToggle={()=>toggle(photo.id)}/>)}</div>
    <div className="fga-fg-bar">
-    {players.length?<label><span>นักเตะในกลุ่มนี้</span><select value={player} onChange={e=>setPlayer(e.target.value)} disabled={saving}>
-     <option value="">เลือกชื่อนักเตะ</option>{players.map(p=><option key={p.id} value={p.id}>{p.name}{p.jersey?' #'+p.jersey:''}</option>)}
-    </select></label>:<p className="fga-fg-muted">เพิ่มรายชื่อนักเตะในอัลบั้มก่อน แล้วกลับมาแท็กกลุ่มนี้</p>}
+    {options.length?<label><span>นักเตะในกลุ่มนี้</span><select value={player} onChange={e=>setPlayer(e.target.value)} disabled={saving}>
+     <option value="">เลือกชื่อนักเตะ</option>{options.map(p=><option key={p.id} value={p.id}>{p.name}{p.jersey?' #'+p.jersey:''}</option>)}
+    </select></label>:<p className="fga-fg-muted">ยังไม่มีรายชื่อในทะเบียนนักฟุตบอล ลงทะเบียนในเมนูจัดการเด็กก่อน แล้วกลับมาแท็กกลุ่มนี้</p>}
     <button className="fga-primary" type="button" disabled={saving||!player||!keep} onClick={apply}>{saving?'กำลังบันทึก…':'แท็ก '+n(keep)+' รูป'}</button>
    </div>
   </div>}

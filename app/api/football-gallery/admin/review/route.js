@@ -20,10 +20,29 @@ const messages={
  PRIVACY_NOTICE_REQUIRED:'ต้องระบุประกาศความเป็นส่วนตัว (อย่างน้อย 40 ตัวอักษร) และวันสิ้นสุดการเก็บรักษาก่อนเผยแพร่',
  EVENT_DATE_REQUIRED:'ต้องระบุวันจัดงานก่อนเผยแพร่เพื่อกำหนดระยะเวลาเก็บภาพ',
  RETENTION_OUT_OF_RANGE:'วันสิ้นสุดการเข้าถึงต้องอยู่หลังวันงานและไม่เกินระยะเวลาที่เจ้าของตั้งไว้',
+ EVENT_CLOSED:'อัลบั้มนี้ปิดแล้ว เพิ่มนักฟุตบอลใหม่ไม่ได้',
  EVENT_NOT_PUBLISHED:'งานยังไม่ได้เผยแพร่',EVENT_NOT_SUSPENDED:'งานไม่ได้อยู่ในสถานะระงับ',EVENT_NOT_DRAFT:'เผยแพร่ได้เฉพาะงาน Draft',
  UNKNOWN_ACTION:'คำสั่งไม่ถูกต้อง'
 };
 const text=(v,min,max)=>typeof v==='string'&&v.trim().length>=min&&v.trim().length<=max?v.trim():null;
+
+// Tagging picks children from the central registry. A child tagged in an album for the first time
+// joins that album here (no separate "add to album" step), hidden from parents until a tagged photo
+// of them is published. Returns the album player ids in the order of registryIds.
+async function albumPlayersFor(client,event,registryIds,adminId){
+ if(!registryIds.length)return [];
+ if(!['draft','published'].includes(event.status))throw new ReviewError('EVENT_CLOSED');
+ const linked=await client.query(`INSERT INTO fg_players(event_id,registry_id,name,jersey,team,age_group,visible)
+   SELECT $1,r.id,r.name,r.jersey,r.team,r.age_group,false FROM fg_player_registry r WHERE r.id=ANY($2::uuid[]) AND r.active=true
+   ON CONFLICT (event_id,registry_id) WHERE registry_id IS NOT NULL DO NOTHING RETURNING id`,[event.id,registryIds]);
+ for(const row of linked.rows)await audit(client,{adminId,eventId:event.id,action:'player.registry-link',resourceId:row.id,detail:{auto:'tag'}});
+ const q=await client.query('SELECT id,registry_id FROM fg_players WHERE event_id=$1 AND registry_id=ANY($2::uuid[])',[event.id,registryIds]);
+ const byRegistry=new Map(q.rows.map(r=>[r.registry_id,r.id]));
+ // An inactive registry child that is not in this album yet cannot be tagged.
+ if(registryIds.some(id=>!byRegistry.has(id)))throw new ReviewError('PLAYER_NOT_FOUND',404);
+ return registryIds.map(id=>byRegistry.get(id));
+}
+const registryList=v=>v===undefined?[]:Array.isArray(v)&&v.length<=100&&v.every(isUuid)?[...new Set(v)]:null;
 
 export async function POST(request){
  const {admin,error}=await adminGuard(request,{mutation:true});if(error)return error;
@@ -41,7 +60,7 @@ export async function POST(request){
    if(!m.rowCount)throw new ReviewError('MEDIA_NOT_FOUND',404);
    return m.rows[0];
   };
-  let detail=null,resource=id||null,added=null;
+  let detail=null,resource=id||null,added=null,tagged=null;
   if(action==='hide'){
    await media(true);
    await client.query("UPDATE fg_media SET status='hidden',publish_allowed=false WHERE id=$1 AND event_id=$2",[id,eventId]);
@@ -49,9 +68,12 @@ export async function POST(request){
    const m=await media(true);if(m.status!=='hidden')throw new ReviewError('INVALID_INPUT',400);
    await client.query("UPDATE fg_media SET status='review',publish_allowed=false,metadata_reviewed=false WHERE id=$1",[id]);
   }else if(action==='tag'){
-   if(!Array.isArray(d.players)||d.players.length>100||d.players.some(x=>!isUuid(x)))throw new ReviewError('INVALID_INPUT',400);
+   // players: album player ids; registries: registry ids of children not in this album yet.
+   const registries=registryList(d.registries);
+   if(!Array.isArray(d.players)||d.players.length>100||d.players.some(x=>!isUuid(x))||!registries)throw new ReviewError('INVALID_INPUT',400);
    await media(true);
-   const players=[...new Set(d.players)];
+   const players=[...new Set([...d.players,...await albumPlayersFor(client,ev.rows[0],registries,admin.id)])];
+   tagged=players;
    if(players.length){
     const ok=await client.query('SELECT COUNT(*)::int AS n FROM fg_players WHERE event_id=$1 AND id=ANY($2::uuid[])',[eventId,players]);
     if(ok.rows[0].n!==players.length)throw new ReviewError('WRONG_EVENT_PLAYER');
@@ -73,9 +95,12 @@ export async function POST(request){
    // Tag one child across selected photos in a single atomic admin action.
    // Never touch other photo tags; never publish revoked or unverified files.
    const ids=Array.isArray(d.mediaIds)?[...new Set(d.mediaIds)]:[];
+   // registryId: a registry child, joined to this album on the first tag (instead of playerId).
+   if(!isUuid(d.playerId)&&isUuid(d.registryId))[d.playerId]=await albumPlayersFor(client,ev.rows[0],[d.registryId],admin.id);
    if(!isUuid(d.playerId)||ids.length<1||ids.length>500||ids.some(x=>!isUuid(x)))throw new ReviewError('INVALID_INPUT',400);
    const p=await client.query('SELECT id FROM fg_players WHERE event_id=$1 AND id=$2',[eventId,d.playerId]);
    if(!p.rowCount)throw new ReviewError('WRONG_EVENT_PLAYER');
+   tagged=d.playerId;
    const forbidden=await client.query(`SELECT 1 FROM fg_privacy_records r WHERE r.event_id=$1 AND r.player_id=$2 AND r.revoked_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM fg_privacy_records a WHERE a.event_id=r.event_id AND a.player_id=r.player_id AND a.revoked_at IS NULL AND a.reviewed_at IS NOT NULL) LIMIT 1`,[eventId,d.playerId]);
    if(forbidden.rowCount)throw new ReviewError('PLAYER_CONSENT_REVOKED');
    const selected=await client.query('SELECT id FROM fg_media WHERE event_id=$1 AND kind=$2 AND status<>$3 AND id=ANY($4::uuid[]) FOR UPDATE',[eventId,'photo','hidden',ids]);
@@ -202,7 +227,7 @@ export async function POST(request){
    await client.query(`UPDATE fg_events SET status='published',updated_at=NOW() WHERE id=$1`,[eventId]);
   }else throw new ReviewError('UNKNOWN_ACTION',400);
   await audit(client,{adminId:admin.id,eventId,action:'review.'+action,resourceId:resource,detail});
-  await client.query('COMMIT');return reply({ok:true,...(detail?.published!==undefined?{published:detail.published}:{}),...(added?{added}:{})});
+  await client.query('COMMIT');return reply({ok:true,...(detail?.published!==undefined?{published:detail.published}:{}),...(added?{added}:{}),...(tagged?{tagged}:{})});
  }catch(e){
   await client.query('ROLLBACK');
   if(e instanceof ReviewError)return reply({message:messages[e.message]||'ไม่สามารถบันทึกการตรวจ',code:e.message},e.status);
