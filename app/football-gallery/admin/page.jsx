@@ -44,12 +44,15 @@ export default function FootballAdmin(){
  const [retentionMonths,setRetentionMonths]=useState(null);
  const [view,setView]=useState('albums'),[albumTab,setAlbumTab]=useState('review');
  const [activeId,setActiveId]=useState(null),[players,setPlayers]=useState([]);
+ // The central player registry: tagging picks from it, so children need not be added to each album first.
+ const [registry,setRegistry]=useState([]);
  // The selected event is always read from the latest list, so status changes (e.g. publish) show immediately.
  const active=events.find(e=>e.id===activeId)||null;
  async function load(want=activeId){
   try{const r=await fetch(api+'/events',{cache:'no-store'}),d=await r.json();if(!r.ok){setAuthorized(false);if(r.status!==401)setMessage(d.message||'เชื่อมต่อระบบไม่สำเร็จ')}else{setAuthorized(true);const latest=d.events||[];if(want&&!latest.some(e=>e.id===want)){const one=await fetch(api+'/events?event='+encodeURIComponent(want),{cache:'no-store'});if(one.ok){const detail=await one.json();latest.push(...(detail.events||[]))}}setEvents(latest);setRetentionRefresh(n=>n+1)}}catch{setMessage('เชื่อมต่อระบบไม่สำเร็จ')}finally{setLoading(false)}
  }
- async function loadPlayers(id=activeId){if(!id)return;try{const r=await fetch(api+'/players?event='+encodeURIComponent(id),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.message);setPlayers(d.players||[])}catch(err){setMessage(err.message)}}
+ async function loadPlayers(id=activeId){if(!id)return;loadRegistry();try{const r=await fetch(api+'/players?event='+encodeURIComponent(id),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.message);setPlayers(d.players||[])}catch(err){setMessage(err.message)}}
+ async function loadRegistry(){try{const r=await fetch(api+'/player-registry',{cache:'no-store'}),d=await r.json();if(r.ok)setRegistry(d.players||[])}catch{}}
  // Restore the album and step from the address bar, so a reload keeps the admin where they were.
  useEffect(()=>{
   const q=new URLSearchParams(location.search),album=q.get('album'),tab=q.get('tab');
@@ -141,9 +144,8 @@ export default function FootballAdmin(){
     {!multiDay&&albumTab==='players'&&<ChildrenManager key={active.id} events={[active]} initialEvent={active.id} refreshKey={players.map(p=>p.id).join(',')} onChanged={async()=>{await loadPlayers(active.id);await load()}}/>}
     {!multiDay&&albumTab==='upload'&&<section className="fga-card"><h2>อัปโหลด JPEG / RAW / วิดีโอ</h2>{canUpload?<Uploader eventId={active.id} album={{media:active.media||0,pending:pending(active),live:active.status==='published'}} onUploaded={()=>{setUploadKey(n=>n+1);return load()}} onReview={()=>setAlbumTab('review')} onGroup={()=>{setFaceGrouping({event:active.id,request:Date.now()});setAlbumTab('review')}} onPublish={()=>setAlbumTab('publish')}/>:<p>อัลบั้มที่ระงับหรือเก็บถาวรไม่เปิดรับอัปโหลด</p>}
     </section>}
-    {!multiDay&&albumTab==='review'&&<details className="fga-card"><summary>เพิ่มนักฟุตบอลจากทะเบียน</summary><PlayerRegistry key={active.id} eventId={active.id} eventPlayers={players} onChanged={async()=>{await loadPlayers(active.id);await load()}}/></details>}
     {albumTab==='publish'&&<AlbumFront event={active} onChanged={()=>load()}/>}
-    {(multiDay?['publish','requests']:['players','review','publish','requests']).includes(albumTab)&&<section className="fga-card"><ReviewClient view={albumTab} event={active} faceGroupingRequest={faceGrouping?.event===active.id?faceGrouping.request:0} onFaceGroupingStart={()=>setFaceGrouping(null)} matchdayTargets={active.parent_event_id?events.filter(e=>e.id!==active.id&&e.parent_event_id===active.parent_event_id&&['draft','published'].includes(e.status)):[]} players={players} retentionMonths={retentionMonths} uploadKey={uploadKey} onUpdated={load} onPlayersChanged={()=>loadPlayers()} onNavigate={setAlbumTab}/></section>}
+    {(multiDay?['publish','requests']:['players','review','publish','requests']).includes(albumTab)&&<section className="fga-card"><ReviewClient view={albumTab} event={active} faceGroupingRequest={faceGrouping?.event===active.id?faceGrouping.request:0} onFaceGroupingStart={()=>setFaceGrouping(null)} matchdayTargets={active.parent_event_id?events.filter(e=>e.id!==active.id&&e.parent_event_id===active.parent_event_id&&['draft','published'].includes(e.status)):[]} players={players} registry={registry} retentionMonths={retentionMonths} uploadKey={uploadKey} onUpdated={load} onPlayersChanged={()=>loadPlayers()} onNavigate={setAlbumTab}/></section>}
     {albumTab==='retention'&&<RetentionDeletionReview key={active.id} event={active}/>}
    </>}
   </>}
