@@ -107,12 +107,11 @@
 
 /* Figma-approved photo components and compact selection dock. Keep native image ratios and handlers. */
 .fge-photo-column .fge-tile-actions button{background:#f2f2f3}
-.fge-profile{flex:0 0 64px;gap:5px}
-.fge-profile-strip{gap:9px}
-.fge-profile-ring{width:54px;background:#e9e9ec}
+/* Player strip keeps its earlier size (avatar, item width, spacing, name size); only the look is from Figma. */
+.fge-profile-ring{background:#e9e9ec}
 .fge-profile-ring::before{inset:-3px;border:1px solid transparent}
 .fge-profile[aria-pressed=true] .fge-profile-ring::before{border:2px solid #242426}
-.fge-profile-name{font-size:11px;font-weight:400}
+.fge-profile-name{font-weight:400}
 .fge-selection-bar.fge-selection-compact{width:min(100%,353px);margin:16px auto 0;padding:10px 16px 30px;gap:10px;border-radius:50px 50px 0 0;box-shadow:none;bottom:env(safe-area-inset-bottom)}
 .fge-selection-compact .fge-selection-icons{width:min(100%,264px);margin-inline:auto;justify-content:space-between;gap:8px}
 .fge-selection-compact .fge-selection-status{font-weight:400}
