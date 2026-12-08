@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 // Server-side face grouping: clustering rules (lib) and the privacy/retention wiring around it.
-const {groupFaces,decodeEmbedding,FACE_SETTINGS}=await import('data:text/javascript;base64,'+Buffer.from(await readFile('lib/football-gallery-face-groups.js','utf8')).toString('base64'));
+const {groupFaces,decodeEmbedding,similarGroups,FACE_SETTINGS}=await import('data:text/javascript;base64,'+Buffer.from(await readFile('lib/football-gallery-face-groups.js','utf8')).toString('base64'));
 
 // Deterministic synthetic embeddings: same person ~0.7 cosine (above linkSim 0.55), different people ~0.
 let seed=7;
@@ -68,6 +68,17 @@ const partition=(faces,r)=>r.groups.map(g=>g.faces.map(i=>faces[i].photo).sort()
  assert.ok(ms<20000,'3,000 faces group in under 20 s (took '+Math.round(ms)+' ms)');
 }
 
+// Look-alike groups: one child split over two groups is offered; a different child, or a group
+// sharing a photo with it (cannot-link), is not.
+{
+ const c=unit(Array.from({length:128},gauss)),d=unit(Array.from({length:128},gauss));
+ const group=(id,center,photos)=>({id,photos:new Set(photos),embeddings:photos.map(()=>noisy(center,0.65))});
+ const r=similarGroups([group(1,c,['a1','a2','a3']),group(2,c,['b1','b2']),group(3,d,['c1','c2']),group(4,c,['a1','x2'])]);
+ assert.deepEqual(r.get(1),[2],'a split child is offered, a group sharing a photo is not');
+ assert.deepEqual(r.get(3),[],'a different child is not offered');
+ assert.equal(FACE_SETTINGS.suggestSim,0.45);
+}
+
 // Wiring: biometric data is deleted with its photo/album, kept off parent pages, covered by the
 // retention inventory and the privacy policy, and needs a recorded admin confirmation first.
 const sql=await readFile('db/football_gallery_011_face_groups.sql','utf8');
@@ -89,6 +100,15 @@ assert.match(studio,/confirm\('จัดกลุ่มใหม่ทั้ง�
 assert.match(studio,/disabled=\{busy\|\|!basis\|\|!server\.photos\}/,'grouping starts only after the consent box is ticked');
 assert.match(studio,/const next=\{\.\.\.tagged,\[group\.id\]:\{player,count\}\}/,'the device remembers tagged groups by player id only, never names');
 assert.match(route,/groupedAt:s\?\.grouped_at/,'remembered tags expire when the album is grouped again');
+// Undo of a group tag, look-alike groups and the Studio flow around them.
+const review=await readFile('app/api/football-gallery/admin/review/route.js','utf8');
+assert.match(review,/ON CONFLICT DO NOTHING RETURNING media_id/,'tag-many reports which photos gained the tag');
+assert.match(review,/action==='untag-many'/);
+assert.match(review,/DELETE FROM fg_media_players mp USING fg_media m\s+WHERE mp\.media_id=m\.id AND m\.event_id=\$1 AND mp\.player_id=\$2/,'undo removes only this child, only in this album');
+assert.match(studio,/action:'untag-many'/);
+assert.match(route,/similar:alike\.get\(g\.person\)\|\|\[\]/,'look-alikes reach the browser as group numbers only');
+assert.match(studio,/navigator\.wakeLock\.request\('screen'\)/);
+assert.match(studio,/openGroup\(upcoming,\{suggest:alike\?player:null,preset:''\}\)/,'a look-alike group offers the name, never fills it in');
 for(const file of ['app/football-gallery/[slug]/event-client.jsx','app/api/football-gallery/events/[slug]/route.js'])assert.doesNotMatch(await readFile(file,'utf8'),/fg_faces|face-groups/,'parents never see face data: '+file);
 assert.match(await readFile('app/api/football-gallery/admin/retention-data-inventory/route.js','utf8'),/FROM fg_faces/);
 const policy=(await readFile('app/football-gallery/privacy/page.jsx','utf8')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');

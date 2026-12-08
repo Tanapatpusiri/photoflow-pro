@@ -1,7 +1,7 @@
 import {db,isUuid} from '../../../../../lib/football-gallery-server';
 import {adminGuard,adminReply as reply,audit} from '../../../../../lib/football-gallery-admin';
 import {engineConfigured,ENGINE_BATCH,fetchSpec,detectPhotos,parseFaces} from '../../../../../lib/football-gallery-face-engine';
-import {groupFaces,decodeEmbedding} from '../../../../../lib/football-gallery-face-groups';
+import {groupFaces,decodeEmbedding,similarGroups} from '../../../../../lib/football-gallery-face-groups';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -36,20 +36,24 @@ async function readStatus(q,eventId){
 }
 
 async function readGroups(eventId){
- const {rows}=await db().query(`SELECT f.person,f.media_id,f.cover,f.box_x,f.box_y,f.box_w,f.box_h,m.title,
+ const {rows}=await db().query(`SELECT f.person,f.media_id,f.cover,f.box_x,f.box_y,f.box_w,f.box_h,f.embedding,m.title,
    EXISTS(SELECT 1 FROM fg_media_files x WHERE x.media_id=m.id AND x.variant='THUMB' AND x.verified_bytes=true) AS has_thumb
   FROM fg_faces f JOIN fg_media m ON m.id=f.media_id
   WHERE m.event_id=$1 AND ${ELIGIBLE} AND f.group_event=$1 AND f.person IS NOT NULL
   ORDER BY f.person,m.captured_at NULLS LAST,m.id`,[eventId]);
- const groups=new Map();
+ const groups=new Map(),faces=new Map();
  for(const r of rows){
-  if(!groups.has(r.person))groups.set(r.person,{person:r.person,cover:null,photos:[]});
+  if(!groups.has(r.person)){groups.set(r.person,{person:r.person,cover:null,photos:[]});faces.set(r.person,{id:r.person,photos:new Set(),embeddings:[]})}
   const g=groups.get(r.person),box=[r.box_x,r.box_y,r.box_w,r.box_h].map(Number);
   if(r.cover||!g.cover)g.cover={media:r.media_id,box};
   // One face per person per photo (cannot-link rule), so its box marks this child in the photo.
   g.photos.push({id:r.media_id,title:r.title,box,thumb:r.has_thumb?'/api/football-gallery/admin/preview?media='+r.media_id:null});
+  const f=faces.get(r.person);f.photos.add(r.media_id);
+  try{f.embeddings.push(decodeEmbedding(r.embedding))}catch{}
  }
- return [...groups.values()];
+ // Only group numbers go to the browser: which other groups look like this one.
+ const alike=similarGroups([...faces.values()]);
+ return [...groups.values()].map(g=>({...g,similar:alike.get(g.person)||[]}));
 }
 
 export async function GET(request){
