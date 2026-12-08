@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 import {db,configured,grantFor,suspendedForGrant,SUSPENDED_MESSAGE,privateHeaders} from '../../../../../lib/football-gallery-server';
 import {ACTIVE_RETENTION_SQL} from '../../../../../lib/football-gallery-retention';
-import {PLAYER_CONSENT_JOIN,VISIBLE_PLAYER_SQL} from '../../../../../lib/football-gallery-player-visibility';
+import {PLAYER_CONSENT_JOIN,VISIBLE_PLAYER_SQL,PLAYER_HAS_PUBLISHED_SQL} from '../../../../../lib/football-gallery-player-visibility';
 import {thumbUrl} from '../../../../../lib/football-gallery-tickets';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -42,7 +42,7 @@ export async function GET(request,{params}){
      ${PLAYER_CONSENT_JOIN}
      LEFT JOIN fg_media_players mp ON mp.player_id=p.id
      LEFT JOIN fg_media m ON m.id=mp.media_id AND m.event_id=p.event_id AND ${PUBLISHED}
-     WHERE p.event_id=$1 AND ${VISIBLE_PLAYER_SQL}
+     WHERE p.event_id=$1 AND ${VISIBLE_PLAYER_SQL} AND ${PLAYER_HAS_PUBLISHED_SQL}
      GROUP BY p.id,r.id,consent.approved ORDER BY p.team NULLS LAST,(CASE WHEN p.jersey ~ '^[0-9]{1,6}$' THEN p.jersey::int END) NULLS LAST,p.jersey NULLS LAST,p.name`,[e.id]),
    db().query(`SELECT f.id,f.storage,f.r2_key FROM fg_media m JOIN fg_media_files f ON f.media_id=m.id AND f.variant='THUMB' AND f.verified_bytes=true WHERE m.event_id=$1 AND m.kind='photo' AND ${PUBLISHED} ORDER BY m.captured_at NULLS LAST,m.id LIMIT 1`,[e.id])
   ]);

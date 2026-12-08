@@ -102,6 +102,7 @@
  .fga-review-photo{max-height:70vh}
 }
 .fga-pick{display:flex;flex-wrap:wrap;gap:8px}
+.fga-tag-search{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0 0 10px;font-size:16px}
 .fga-review-detail .fga-pick label{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid #e1e1e5;border-radius:999px;background:#fff;font-size:14px;font-weight:500;cursor:pointer;user-select:none}
 .fga-pick label input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .fga-review-detail .fga-pick label.on{background:#303033;border-color:#303033;color:#fff}

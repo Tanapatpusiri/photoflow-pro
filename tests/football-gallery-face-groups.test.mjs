@@ -98,7 +98,7 @@ const studio=await readFile('app/football-gallery/admin/face-groups.jsx','utf8')
 assert.match(studio,/onClick=\{\(\)=>runServer\(server\)\}>ทำต่อ</,'an unfinished run resumes instead of starting over');
 assert.match(studio,/confirm\('จัดกลุ่มใหม่ทั้งหมด\?/,'starting over asks first');
 assert.match(studio,/disabled=\{busy\|\|!basis\|\|!server\.photos\}/,'grouping starts only after the consent box is ticked');
-assert.match(studio,/const next=\{\.\.\.tagged,\[group\.id\]:\{player,count\}\}/,'the device remembers tagged groups by player id only, never names');
+assert.match(studio,/const next=\{\.\.\.tagged,\[group\.id\]:\{player:who,count\}\}/,'the device remembers tagged groups by player id only, never names');
 assert.match(route,/groupedAt:s\?\.grouped_at/,'remembered tags expire when the album is grouped again');
 // Undo of a group tag, look-alike groups and the Studio flow around them.
 const review=await readFile('app/api/football-gallery/admin/review/route.js','utf8');
@@ -108,7 +108,7 @@ assert.match(review,/DELETE FROM fg_media_players mp USING fg_media m\s+WHERE mp
 assert.match(studio,/action:'untag-many'/);
 assert.match(route,/similar:alike\.get\(g\.person\)\|\|\[\]/,'look-alikes reach the browser as group numbers only');
 assert.match(studio,/navigator\.wakeLock\.request\('screen'\)/);
-assert.match(studio,/openGroup\(upcoming,\{suggest:alike\?player:null,preset:''\}\)/,'a look-alike group offers the name, never fills it in');
+assert.match(studio,/openGroup\(upcoming,\{suggest:alike\?who:null,preset:''\}\)/,'a look-alike group offers the name, never fills it in');
 for(const file of ['app/football-gallery/[slug]/event-client.jsx','app/api/football-gallery/events/[slug]/route.js'])assert.doesNotMatch(await readFile(file,'utf8'),/fg_faces|face-groups/,'parents never see face data: '+file);
 assert.match(await readFile('app/api/football-gallery/admin/retention-data-inventory/route.js','utf8'),/FROM fg_faces/);
 const policy=(await readFile('app/football-gallery/privacy/page.jsx','utf8')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
