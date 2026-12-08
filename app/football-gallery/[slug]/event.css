@@ -91,7 +91,7 @@
 .fge-tile-image,.fge-tile-image img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 .fge-tile-image img{pointer-events:none}
 .fge-photo-column .fge-tile.is-selected{outline:none}
-.fge-photo-column .fge-tile.is-selected::after{content:"";position:absolute;inset:0;border:0;border-radius:inherit;box-shadow:inset 0 0 0 0.3px #65656b;pointer-events:none;z-index:1}
+.fge-photo-column .fge-tile.is-selected::after{content:"";position:absolute;inset:0;border:0;border-radius:inherit;box-shadow:inset 0 0 0 0.9px #b1b1b1;pointer-events:none;z-index:1}
 .fge-photo-column .fge-tile-actions{z-index:2}
 
 /* Remove native Safari tap flash from album media controls only; retain keyboard focus. */
@@ -104,3 +104,29 @@
 .fge-tile-image:active,.fge-tile-image:focus:not(:focus-visible){background:transparent;box-shadow:none;outline:none;transform:none;scale:1;filter:none}
 .fge-tile-actions button:active{box-shadow:none;outline:none;filter:none}
 .fge-tile-image:focus-visible,.fge-tile-actions button:focus-visible{outline:2px solid #65656b;outline-offset:-3px}
+
+/* Figma-approved photo components and compact selection dock. Keep native image ratios and handlers. */
+.fge-photo-column .fge-tile-actions button{background:#f2f2f3}
+/* Player strip keeps its earlier size (avatar, item width, spacing, name size); only the look is from Figma. */
+.fge-profile-ring{background:#e9e9ec}
+.fge-profile-ring::before{inset:-3px;border:1px solid transparent}
+.fge-profile[aria-pressed=true] .fge-profile-ring::before{border:2px solid #242426}
+.fge-profile-name{font-weight:400}
+.fge-selection-bar.fge-selection-compact{width:min(100%,353px);margin:16px auto 0;padding:10px 16px 30px;gap:10px;border-radius:50px 50px 0 0;box-shadow:none;bottom:env(safe-area-inset-bottom)}
+.fge-selection-compact .fge-selection-icons{width:min(100%,264px);margin-inline:auto;justify-content:space-between;gap:8px}
+.fge-selection-compact .fge-selection-status{font-weight:400}
+.fge-selection-compact .fge-selection-icon{background:#f2f2f3}
+.fge-selection-compact .fge-selection-download{background:#303033;color:#fff}
+/* Photo detail: the displayed photo remains uncropped and centred; video layout is unchanged. */
+.fge-shell[data-photo-detail=true]{display:flex;flex-direction:column}
+.fge-shell[data-photo-detail=true] .fge-nav{min-height:36px;gap:12px;margin-bottom:0;position:relative;top:auto}
+.fge-shell[data-photo-detail=true] .fge-nav h1{font-size:19px;letter-spacing:0}
+.fge-shell[data-photo-detail=true] .fge-back{width:36px;height:36px;background:#f2f2f3}
+.fge-photo-detail{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;width:100%;padding:24px 0 48px}
+.fge-photo-detail .fge-detail-image{width:100%;max-width:100%;aspect-ratio:3/2;max-height:55dvh;border-radius:16px;background:transparent}
+.fge-photo-detail .fge-detail-image img{object-fit:contain}
+.fge-photo-detail .fge-primary{width:182px;max-width:100%;min-height:48px;border-radius:30px;font-size:15px;margin:clamp(18px,9vw,37px) auto 0;padding:8px 12px}
+.fge-photo-detail .fge-primary span{min-width:0}
+.fge-photo-detail .fge-text-link{font-size:13px;color:#77777d;text-decoration:none;margin:6px auto 0;min-height:44px}
+.fge-photo-detail .fge-hint{text-align:center;max-width:100%;overflow-wrap:anywhere}
+@media(max-height:550px){.fge-photo-detail{padding-block:12px}.fge-photo-detail .fge-primary{margin-top:16px}}
