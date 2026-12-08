@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import FaceGroups from './face-groups';
+import QuickAddPlayer from './quick-add-player';
 import {tagChoices,tagFields,oneTagField,isRegistryChoice,matchesChoice} from './tag-choices';
 import {addRetentionMonths,oneYearAfterEvent} from '../../../lib/football-gallery-retention';
 import {formatBytes,formatCaptureTime} from '../../../lib/football-gallery-format';
@@ -18,7 +19,7 @@ const fmtDate=v=>v?new Date(v).toLocaleString('th-TH',{dateStyle:'medium',timeSt
 const inDays=n=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date(Date.now()+n*86400000));
 
 // view picks the part of the album workflow to show; state is kept while switching between them.
-export default function ReviewClient({faceGroupingRequest=0,onFaceGroupingStart,matchdayTargets=[],event,players,registry=[],retentionMonths,uploadKey=0,onUpdated,onPlayersChanged,view='all',onNavigate}){
+export default function ReviewClient({faceGroupingRequest=0,onFaceGroupingStart,matchdayTargets=[],event,players,registry=[],onRegistryAdded,retentionMonths,uploadKey=0,onUpdated,onPlayersChanged,view='all',onNavigate}){
  const show=part=>view==='all'||view===part;
  const [items,setItems]=useState([]),[active,setActive]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[info,setInfo]=useState(''),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[filter,setFilter]=useState('');
  const [counts,setCounts]=useState({total:0,ready:0,published:0,uploading:0,hidden:0,filtered:0});
@@ -208,7 +209,7 @@ export default function ReviewClient({faceGroupingRequest=0,onFaceGroupingStart,
   {info&&<div className="fga-message fga-ok" role="status">{info}</div>}
   {show('review')&&<>
   <h2>จัดการรูปและแท็กนักฟุตบอล</h2><p>รูปที่อัปโหลดครบพร้อมให้แท็กได้เลย เลือกหลายรูปแล้วแท็กเด็กคนเดียวพร้อมกันได้ ส่วนการเปิดรูปให้ผู้ชมเห็นยังควบคุมแยกจากหน้าเผยแพร่</p>
-   {['draft','published'].includes(event.status)&&<FaceGroups key={event.id} eventId={event.id} players={players} choices={choices} autoStart={faceGroupingRequest} onStarted={onFaceGroupingStart} onTagged={async()=>{await load(1);await loadSide();await onPlayersChanged?.()}}/>}
+   {['draft','published'].includes(event.status)&&<FaceGroups key={event.id} eventId={event.id} players={players} choices={choices} onRegistryAdded={onRegistryAdded} autoStart={faceGroupingRequest} onStarted={onFaceGroupingStart} onTagged={async()=>{await load(1);await loadSide();await onPlayersChanged?.()}}/>}
    {active?<div className="fga-review-detail">
     {event.status==='draft'&&matchdayTargets.length>0&&active.files.length>0&&active.files.every(f=>f.storage==='s3'&&f.verifiedBytes&&!f.pending)&&['review','published'].includes(active.status)&&<MatchdayMove targets={matchdayTargets} from={event.id} mediaId={active.id} onMoved={()=>{setActive(null);load();onUpdated?.()}}/>}
     <div className="fga-detail-nav"><button className="fga-link" onClick={()=>setActive(null)}>‹ กลับรายการ</button><span>{activeIndex+1} / {items.length}</span><button type="button" className="fga-chip" onClick={()=>navigatePhoto(-1)} disabled={busy||activeIndex<=0} aria-label="รูปก่อนหน้า">‹ ก่อนหน้า</button><button type="button" className="fga-chip" onClick={()=>navigatePhoto(1)} disabled={busy||loading||(activeIndex>=items.length-1&&!hasMore)} aria-label="รูปถัดไป">ถัดไป ›</button></div>
@@ -229,7 +230,8 @@ export default function ReviewClient({faceGroupingRequest=0,onFaceGroupingStart,
      {choices.length>12&&<input className="fga-tag-search" type="search" value={tagSearch} onChange={e=>setTagSearch(e.target.value)} placeholder="ค้นหาชื่อ เบอร์เสื้อ หรือทีม" aria-label="ค้นหานักฟุตบอลเพื่อแท็ก"/>}
      <div className="fga-pick">{choices.filter(p=>tags.includes(p.id)||matchesChoice(p,tagSearch)).map(p=><label key={p.id} className={tags.includes(p.id)?'on':''}><input type="checkbox" checked={tags.includes(p.id)} disabled={busy} onChange={e=>savePhotoTags(e.target.checked?[...tags,p.id]:tags.filter(x=>x!==p.id))}/>{p.registry_has_profile&&<img alt="" loading="lazy" decoding="async" src={api+'/player-registry?photo='+encodeURIComponent(p.registry_id)+'&v='+encodeURIComponent(p.registry_updated_at||'')} style={{width:28,height:28,borderRadius:'50%',objectFit:'cover',flexShrink:0}} onError={e=>{e.currentTarget.style.display='none'}}/>}{p.name}{p.age_group?' · '+p.age_group:''}{p.jersey?' #'+p.jersey:''}</label>)}
      </div>
-     <p className="fga-meta">รายชื่อมาจากทะเบียนนักฟุตบอลทั้งหมด แท็กแล้วจะเพิ่มเข้าอัลบั้มนี้ให้เอง ถ้าไม่พบชื่อ ให้ลงทะเบียนในเมนูจัดการเด็กก่อน</p>
+     <QuickAddPlayer choices={choices} disabled={busy} submitLabel="บันทึกและแท็กรูปนี้" onAdded={row=>{onRegistryAdded?.(row);savePhotoTags([...tags,'r:'+row.id])}}/>
+     <p className="fga-meta">รายชื่อมาจากทะเบียนนักฟุตบอลทั้งหมด แท็กแล้วจะเพิ่มเข้าอัลบั้มนี้ให้เอง ถ้าไม่พบชื่อ กด "เพิ่มชื่อนักเตะ"</p>
      {busy&&<p className="fga-hint" role="status">กำลังบันทึกแท็ก…</p>}
      {active.has_gps&&<p className="fga-gps-note" role="note">ไฟล์นี้มีตำแหน่งที่ถ่าย (GPS) ผู้ปกครองที่ดาวน์โหลดไฟล์ต้นฉบับจะเห็นตำแหน่งนี้ ถ้าไม่ควรเปิดเผย ให้กด "ซ่อนภาพนี้"</p>}
     </section>
@@ -246,6 +248,7 @@ export default function ReviewClient({faceGroupingRequest=0,onFaceGroupingStart,
     <label className="fga-check"><input type="checkbox" checked={pickAll} onChange={e=>{setPickAll(e.target.checked);setPicked(e.target.checked?items.map(i=>i.id):[])}}/>เลือกทั้งหมดในหมวด "{filterLabel}"{hasMore?' (รวมที่ยังไม่ได้โหลด)':''}</label>
     <span>{pickAll?`ทั้งหมด ${items.length.toLocaleString('th-TH')}${hasMore?'+':''} รายการ`:`เลือกแล้ว ${picked.length.toLocaleString('th-TH')} รายการ`}</span>
     <label className="fga-bulk-player">แท็กเด็กให้รูปที่เลือก<select aria-label="เลือกเด็กที่ต้องการแท็ก" value={bulkPlayer} onChange={e=>setBulkPlayer(e.target.value)}><option value="">เลือกนักฟุตบอล</option>{choices.map(p=><option key={p.id} value={p.id}>{p.name}{p.age_group?' · '+p.age_group:''}{p.jersey?' #'+p.jersey:''}</option>)}</select></label>
+    <QuickAddPlayer choices={choices} disabled={busy} onAdded={row=>{onRegistryAdded?.(row);setBulkPlayer('r:'+row.id)}}/>
     <button className="fga-chip fga-bulk-save" disabled={busy||!bulkPlayer||picked.length===0||picked.some(id=>items.find(x=>x.id===id)?.kind!=='photo')} onClick={bulkTag}>แท็ก {picked.length} รูปพร้อมกัน</button>
     <button className="fga-chip fga-chip-danger" disabled={busy||(!pickAll&&picked.length===0)} onClick={()=>removeForever(pickAll?{all:true,label:`ทั้งหมดในหมวด "${filterLabel}" (${items.length.toLocaleString('th-TH')}${hasMore?'+':''} รายการ)`}:{ids:picked,label:`${picked.length.toLocaleString('th-TH')} รายการที่เลือก`})}>ลบถาวร</button>
     <button className="fga-chip" onClick={()=>{setPicking(false);setPicked([]);setPickAll(false)}}>ยกเลิก</button>
