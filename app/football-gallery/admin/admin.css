@@ -341,3 +341,17 @@
 .fga-drive-alert{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
 .fga-drive-alert span{flex:1 1 320px}
 .fga-drive-alert a.fga-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;background:#303033;color:#fff;font-size:15px;font-weight:650;text-decoration:none;white-space:nowrap}
+/* Quick add while tagging: name and optional shirt number; the rest is filled in under "จัดการเด็ก". */
+.fga-quick-add-open{justify-self:start;align-self:center;min-height:40px;padding:0 14px;border:1px dashed #c4c4ca;border-radius:999px;background:#fff;color:#303033;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.fga-quick-add{display:grid;gap:10px;min-width:0;max-width:100%;padding:12px;border:1px solid #e7e7ea;border-radius:16px;background:#fff}
+.fga-quick-add-fields{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:10px;min-width:0}
+.fga-root .fga-quick-add label{display:grid;gap:5px;min-width:0;font-size:12px;font-weight:600;color:#55555b}
+.fga-root .fga-quick-add input{font-size:16px;width:100%;min-width:0;max-width:100%;height:46px;padding:10px 12px;border:1px solid #e4e4e7;border-radius:12px;background:#f9f9fa}
+.fga-quick-add-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.fga-root .fga-quick-add .fga-quick-add-cancel{min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#eff0f2;color:#333;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.fga-root .fga-quick-add .fga-quick-add-note{margin:0;font-size:12px;line-height:1.45;color:#77777d}
+.fga-fg-bar .fga-quick-add,.fga-fg-bar .fga-quick-add-open{grid-column:1/-1}
+/* While adding a name the bar stops sticking, so with the keyboard open it does not cover the screen. */
+.fga-fg-bar:has(.fga-quick-add){position:static}
+.fga-pick-bar .fga-quick-add{flex:1 1 100%}
+@media(max-width:360px){.fga-quick-add-fields{grid-template-columns:minmax(0,1fr)}}

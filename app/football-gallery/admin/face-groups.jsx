@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
 import {oneTagField} from './tag-choices';
+import QuickAddPlayer from './quick-add-player';
 import {addFaces,faceModel} from './face-model';
 
 const api='/api/football-gallery/admin';
@@ -73,7 +74,7 @@ function PhotoTile({photo,out,whole,disabled,onToggle}){
 }
 
 // players: children in this album (for the roster); choices: who can be tagged (the whole registry).
-export default function FaceGroups({eventId,players,choices,autoStart,onStarted,onTagged}){
+export default function FaceGroups({eventId,players,choices,onRegistryAdded,autoStart,onStarted,onTagged}){
  const options=choices||players;
  const nameOf=id=>(options.find(p=>p.id===id)||players.find(p=>p.id===id))?.name;
  const [groups,setGroups]=useState([]),[group,setGroup]=useState(null),[excluded,setExcluded]=useState(new Set()),[player,setPlayer]=useState('');
@@ -444,8 +445,9 @@ export default function FaceGroups({eventId,players,choices,autoStart,onStarted,
    <div className="fga-fg-bar">
     {options.length?<label><span>นักเตะในกลุ่มนี้</span><select value={player} onChange={e=>setPlayer(e.target.value)} disabled={saving}>
      <option value="">เลือกชื่อนักเตะ</option>{options.map(p=><option key={p.id} value={p.id}>{p.name}{p.jersey?' #'+p.jersey:''}</option>)}
-    </select></label>:<p className="fga-fg-muted">ยังไม่มีรายชื่อในทะเบียนนักฟุตบอล ลงทะเบียนในเมนูจัดการเด็กก่อน แล้วกลับมาแท็กกลุ่มนี้</p>}
+    </select></label>:<p className="fga-fg-muted">ยังไม่มีรายชื่อนักเตะ กด "เพิ่มชื่อนักเตะ" ด้านล่าง</p>}
     <button className="fga-primary" type="button" disabled={saving||!player||!keep} onClick={apply}>{saving?'กำลังบันทึก…':'แท็ก '+n(keep)+' รูป'}</button>
+    <QuickAddPlayer choices={options} disabled={saving} onAdded={row=>{onRegistryAdded?.(row);setPlayer('r:'+row.id)}}/>
    </div>
   </div>}
  </section>;
